@@ -48,7 +48,7 @@ export const GAMES = [
     image: "bot-arena/assets/cover.jpg",
     minPlayers: 1,
     maxPlayers: 1,
-    blurb: 'Bouw en programmeer je eigen vechtrobots met sensoren, actuatoren & tactieken — strijd door 6 terrein-arena\'s en het 10-bazen kampioenschap!',
+    blurb: 'Bouw je droomrobot binnen het bouwbudget, beheer munitie & batterij, verwoest obstakels en pak tijdelijke upgrades — strijd door 6 terrein-arena\'s en versla 10 bazen in het kampioenschap!',
     tags: ["arena", "solo", "tactisch"],
   },
   {

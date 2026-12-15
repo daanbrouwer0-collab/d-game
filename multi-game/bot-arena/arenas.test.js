@@ -304,7 +304,7 @@ describe('arenas.js', () => {
 
   describe('asset files exist', () => {
     it('all 6 arena floor assets should exist on disk', () => {
-      const assetDir = path.join(process.cwd(), 'multi-game', 'bot-arena', 'assets');
+      const assetDir = path.join(process.cwd(), 'bot-arena', 'assets');
       ARENAS.forEach((arena) => {
         const filename = path.basename(arena.floor);
         const filePath = path.join(assetDir, filename);
