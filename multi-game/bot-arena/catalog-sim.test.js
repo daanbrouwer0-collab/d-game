@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { CHASSIS, getChassis, WEAPONS, getWeapon, MODULES, getModule, computeBotStats } from './parts.js';
 import { ARENAS, getArena, ARENA_SIZE } from './arenas.js';
-import { CONDITIONS, ACTIONS, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, evaluateProgram } from './program.js';
+import { CONDITIONS, ACTIONS, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, evaluateProgram, CONDITION_META, ACTION_META } from './program.js';
 
 describe('parts.js', () => {
   describe('CHASSIS', () => {
@@ -284,8 +284,8 @@ describe('arenas.js', () => {
 
 describe('program.js', () => {
   describe('CONDITIONS', () => {
-    it('should have all 8 conditions', () => {
-      assert.equal(CONDITIONS.length, 8);
+    it('should have all 15 conditions', () => {
+      assert.equal(CONDITIONS.length, 15);
       assert.ok(CONDITIONS.includes('always'));
       assert.ok(CONDITIONS.includes('enemy_close'));
       assert.ok(CONDITIONS.includes('enemy_far'));
@@ -294,12 +294,19 @@ describe('program.js', () => {
       assert.ok(CONDITIONS.includes('enemy_low_hp'));
       assert.ok(CONDITIONS.includes('module_ready'));
       assert.ok(CONDITIONS.includes('in_hazard'));
+      assert.ok(CONDITIONS.includes('near_wall'));
+      assert.ok(CONDITIONS.includes('cover_available'));
+      assert.ok(CONDITIONS.includes('terrain_slow'));
+      assert.ok(CONDITIONS.includes('incoming_fire'));
+      assert.ok(CONDITIONS.includes('enemy_shield_up'));
+      assert.ok(CONDITIONS.includes('shield_broken'));
+      assert.ok(CONDITIONS.includes('pickup_nearby'));
     });
   });
 
   describe('ACTIONS', () => {
-    it('should have all 7 actions', () => {
-      assert.equal(ACTIONS.length, 7);
+    it('should have all 12 actions', () => {
+      assert.equal(ACTIONS.length, 12);
       assert.ok(ACTIONS.includes('attack'));
       assert.ok(ACTIONS.includes('rush'));
       assert.ok(ACTIONS.includes('kite'));
@@ -307,17 +314,43 @@ describe('program.js', () => {
       assert.ok(ACTIONS.includes('take_cover'));
       assert.ok(ACTIONS.includes('use_module'));
       assert.ok(ACTIONS.includes('evade_hazard'));
+      assert.ok(ACTIONS.includes('roam_attack'));
+      assert.ok(ACTIONS.includes('patrol'));
+      assert.ok(ACTIONS.includes('dodge_dash'));
+      assert.ok(ACTIONS.includes('grab_pickup'));
+      assert.ok(ACTIONS.includes('drop_mine'));
+    });
+
+    it('ACTION_META should have entries for all actions', () => {
+      for (const a of ACTIONS) {
+        assert.ok(ACTION_META[a], `ACTION_META missing entry for ${a}`);
+        assert.equal(ACTION_META[a].id, a);
+        assert.ok(ACTION_META[a].label, `ACTION_META[${a}] missing label`);
+      }
+    });
+  });
+
+  describe('CONDITION_META', () => {
+    it('should have entries for all conditions', () => {
+      for (const c of CONDITIONS) {
+        assert.ok(CONDITION_META[c], `CONDITION_META missing entry for ${c}`);
+        assert.equal(CONDITION_META[c].id, c);
+        assert.ok(CONDITION_META[c].label, `CONDITION_META[${c}] missing label`);
+        assert.ok(CONDITION_META[c].sensor, `CONDITION_META[${c}] missing sensor`);
+      }
     });
   });
 
   describe('PROGRAM_PRESETS', () => {
-    it('should have all 4 presets', () => {
-      assert.equal(PROGRAM_PRESETS.length, 4);
+    it('should have all 6 presets', () => {
+      assert.equal(PROGRAM_PRESETS.length, 6);
       const ids = PROGRAM_PRESETS.map((p) => p.id);
       assert.ok(ids.includes('sniper_kite'));
       assert.ok(ids.includes('berserker_ram'));
       assert.ok(ids.includes('fort_tank'));
       assert.ok(ids.includes('allround'));
+      assert.ok(ids.includes('mine_trap'));
+      assert.ok(ids.includes('powerup_hunter'));
     });
 
     it('should have valid rules', () => {
