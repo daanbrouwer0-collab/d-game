@@ -1,5 +1,8 @@
 // multi-game/bot-arena/roster.js — Persistent bot roster management
 
+import { normalizeBotHardware } from './parts.js';
+import { validateBotConfig } from './program.js';
+
 export const ROSTER_STORAGE_KEY = 'dgame.bot-arena.roster.v1';
 
 /**
@@ -12,56 +15,72 @@ export function createStarterBots() {
       id: 'volt-scout',
       name: 'Volt-Scout',
       chassis: 'scout',
+      drivetrain: 'wheels',
+      sensors: ['radar', 'lidar'],
       weapon: 'plasma',
+      shield: 'energy_shield',
       module: 'turbo',
       accentColor: '#3d9a7a',
+      upgrades: { hp: 0, speed: 1, damage: 0, energy: 0 },
       program: [
         { condition: 'enemy_far', action: 'rush' },
         { condition: 'enemy_close', action: 'strafe' },
+        { condition: 'in_hazard', action: 'evade_hazard' },
         { condition: 'module_ready', action: 'use_module' },
-        { condition: 'always', action: 'attack' },
       ],
     },
     {
       id: 'ijzer-tank',
       name: 'IJzer-Tank',
       chassis: 'tank',
+      drivetrain: 'treads',
+      sensors: ['radar', 'diag'],
       weapon: 'rocket',
+      shield: 'reactive_armor',
       module: 'shield',
       accentColor: '#f0b45a',
+      upgrades: { hp: 2, speed: 0, damage: 0, energy: 0 },
       program: [
         { condition: 'enemy_in_range', action: 'attack' },
         { condition: 'self_low_hp', action: 'take_cover' },
         { condition: 'module_ready', action: 'use_module' },
-        { condition: 'always', action: 'rush' },
+        { condition: 'always', action: 'roam_attack' },
       ],
     },
     {
       id: 'schaduw-sniper',
       name: 'Schaduw-Sniper',
       chassis: 'sniper',
+      drivetrain: 'hover',
+      sensors: ['radar', 'threat'],
       weapon: 'railgun',
+      shield: 'phase_cloak',
       module: 'emp',
       accentColor: '#6eb5ff',
+      upgrades: { hp: 0, speed: 0, damage: 1, energy: 1 },
       program: [
         { condition: 'enemy_far', action: 'attack' },
         { condition: 'enemy_close', action: 'kite' },
+        { condition: 'incoming_fire', action: 'evade_hazard' },
         { condition: 'module_ready', action: 'use_module' },
-        { condition: 'always', action: 'strafe' },
       ],
     },
     {
       id: 'vuur-striker',
       name: 'Vuur-Striker',
       chassis: 'striker',
+      drivetrain: 'jumpjets',
+      sensors: ['radar', 'lidar', 'diag'],
       weapon: 'sawblade',
+      shield: 'nano_hull',
       module: 'repair',
       accentColor: '#d46a6a',
+      upgrades: { hp: 1, speed: 0, damage: 1, energy: 0 },
       program: [
         { condition: 'enemy_close', action: 'attack' },
+        { condition: 'pickup_nearby', action: 'grab_pickup' },
         { condition: 'self_low_hp', action: 'take_cover' },
         { condition: 'module_ready', action: 'use_module' },
-        { condition: 'always', action: 'rush' },
       ],
     },
   ];
@@ -90,7 +109,7 @@ export function loadRoster(storage = undefined) {
       return createStarterBots();
     }
     
-    // Validate each bot has required fields
+    // Validate each bot has required fields, then normalize to ensure v2 hardware exists
     const valid = parsed.every((bot) => 
       bot && 
       typeof bot.id === 'string' && 
@@ -100,7 +119,10 @@ export function loadRoster(storage = undefined) {
       typeof bot.module === 'string'
     );
     
-    return valid ? parsed : createStarterBots();
+    if (!valid) return createStarterBots();
+    
+    // Auto-normalize older v1 bots to have full v2 hardware fields
+    return parsed.map(bot => normalizeBotHardware(bot));
   } catch (err) {
     console.warn('Failed to load roster from storage:', err);
     return createStarterBots();
@@ -222,4 +244,65 @@ export function resetRoster(storage = undefined) {
   }
   
   return createStarterBots();
+}
+
+/**
+ * Compact, URL-safe base64 export of a bot config with 'BA2:' prefix.
+ * @param {object} bot - A valid v2 BotConfig object.
+ * @returns {string} Export code string (e.g. "BA2:eyJpZCI6...")
+ */
+export function exportBotCode(bot) {
+  if (!bot || typeof bot !== 'object') throw new Error('Ongeldige bot voor export.');
+  const json = JSON.stringify(bot);
+  let b64;
+  if (typeof btoa === 'function') {
+    b64 = btoa(unescape(encodeURIComponent(json)));
+  } else {
+    b64 = Buffer.from(json, 'utf-8').toString('base64');
+  }
+  // Make URL-safe: replace +/= with -/_ and strip padding
+  const safe = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `BA2:${safe}`;
+}
+
+/**
+ * Import a bot from an export code string. Validates structure strictly.
+ * @param {string} code - The export code (must start with 'BA2:').
+ * @returns {object} Validated and normalized BotConfig object.
+ * @throws {Error} If code is invalid or bot config fails validation.
+ */
+export function importBotCode(code) {
+  if (typeof code !== 'string' || !code.startsWith('BA2:')) {
+    throw new Error('Ongeldige code: moet beginnen met BA2:');
+  }
+  let b64 = code.slice(4);
+  // Restore URL-safe chars and padding
+  b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4 !== 0) b64 += '=';
+
+  let json;
+  if (typeof atob === 'function') {
+    json = decodeURIComponent(escape(atob(b64)));
+  } else {
+    json = Buffer.from(b64, 'base64').toString('utf-8');
+  }
+
+  let bot;
+  try {
+    bot = JSON.parse(json);
+  } catch {
+    throw new Error('Ongeldige code: kon JSON niet parsen.');
+  }
+
+  if (!bot || typeof bot !== 'object') {
+    throw new Error('Ongeldige code: geen geldig bot-object.');
+  }
+
+  // Strict validation using program.js validateBotConfig
+  const result = validateBotConfig(bot);
+  if (!result.valid) {
+    throw new Error(`Ongeldige code: ${result.errors.join(', ')}`);
+  }
+
+  return normalizeBotHardware(result.config);
 }

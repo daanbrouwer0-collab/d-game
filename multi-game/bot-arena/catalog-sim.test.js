@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { CHASSIS, getChassis, WEAPONS, getWeapon, MODULES, getModule, computeBotStats } from './parts.js';
 import { ARENAS, getArena, ARENA_SIZE } from './arenas.js';
-import { CONDITIONS, ACTIONS, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, evaluateProgram } from './program.js';
+import { CONDITIONS, ACTIONS, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, evaluateProgram, CONDITION_META, ACTION_META } from './program.js';
 
 describe('parts.js', () => {
   describe('CHASSIS', () => {
@@ -50,17 +50,19 @@ describe('parts.js', () => {
   });
 
   describe('WEAPONS', () => {
-    it('should have all 4 weapons', () => {
-      assert.equal(WEAPONS.length, 4);
+    it('should have all 6 weapons', () => {
+      assert.equal(WEAPONS.length, 6);
       const ids = WEAPONS.map((w) => w.id);
       assert.ok(ids.includes('plasma'));
       assert.ok(ids.includes('railgun'));
       assert.ok(ids.includes('sawblade'));
       assert.ok(ids.includes('rocket'));
+      assert.ok(ids.includes('flamethrower'));
+      assert.ok(ids.includes('emp_cannon'));
     });
 
     it('should have valid kinds', () => {
-      const validKinds = ['projectile', 'beam', 'melee', 'rocket'];
+      const validKinds = ['projectile', 'beam', 'melee', 'rocket', 'flame', 'emp_bolt'];
       WEAPONS.forEach((w) => {
         assert.ok(validKinds.includes(w.kind), `Weapon ${w.id} has invalid kind: ${w.kind}`);
       });
@@ -93,13 +95,14 @@ describe('parts.js', () => {
   });
 
   describe('MODULES', () => {
-    it('should have all 4 modules', () => {
-      assert.equal(MODULES.length, 4);
+    it('should have all 5 modules', () => {
+      assert.equal(MODULES.length, 5);
       const ids = MODULES.map((m) => m.id);
       assert.ok(ids.includes('shield'));
       assert.ok(ids.includes('turbo'));
       assert.ok(ids.includes('repair'));
       assert.ok(ids.includes('emp'));
+      assert.ok(ids.includes('mine'));
     });
 
     it('should have all required fields', () => {
@@ -108,9 +111,15 @@ describe('parts.js', () => {
         assert.ok(typeof m.name === 'string');
         assert.ok(typeof m.description === 'string');
         assert.ok(typeof m.cooldown === 'number' && m.cooldown > 0);
-        assert.ok(typeof m.duration === 'number' && m.duration > 0);
         assert.ok(typeof m.energyCost === 'number' && m.energyCost > 0);
-        assert.ok(typeof m.power === 'number');
+        if (m.kind !== 'mine') {
+          assert.ok(typeof m.duration === 'number' && m.duration > 0, `Module ${m.id} missing duration`);
+          assert.ok(typeof m.power === 'number', `Module ${m.id} missing power`);
+        } else {
+          assert.equal(m.kind, 'mine');
+          assert.ok(typeof m.damage === 'number' && m.damage > 0);
+          assert.ok(typeof m.radius === 'number' && m.radius > 0);
+        }
       });
     });
 
@@ -118,6 +127,10 @@ describe('parts.js', () => {
       const shield = getModule('shield');
       assert.ok(shield);
       assert.equal(shield.id, 'shield');
+      
+      const mine = getModule('mine');
+      assert.ok(mine);
+      assert.equal(mine.id, 'mine');
       
       const invalid = getModule('invalid');
       assert.equal(invalid, null);
@@ -161,13 +174,15 @@ describe('arenas.js', () => {
   });
 
   describe('ARENAS', () => {
-    it('should have all 4 arenas', () => {
-      assert.equal(ARENAS.length, 4);
+    it('should have all 6 arenas', () => {
+      assert.equal(ARENAS.length, 6);
       const ids = ARENAS.map((a) => a.id);
       assert.ok(ids.includes('colosseum'));
       assert.ok(ids.includes('lava'));
       assert.ok(ids.includes('neon'));
       assert.ok(ids.includes('dome'));
+      assert.ok(ids.includes('ice'));
+      assert.ok(ids.includes('swamp'));
     });
 
     it('should have valid floor paths', () => {
@@ -269,8 +284,8 @@ describe('arenas.js', () => {
 
 describe('program.js', () => {
   describe('CONDITIONS', () => {
-    it('should have all 8 conditions', () => {
-      assert.equal(CONDITIONS.length, 8);
+    it('should have all 15 conditions', () => {
+      assert.equal(CONDITIONS.length, 15);
       assert.ok(CONDITIONS.includes('always'));
       assert.ok(CONDITIONS.includes('enemy_close'));
       assert.ok(CONDITIONS.includes('enemy_far'));
@@ -279,12 +294,19 @@ describe('program.js', () => {
       assert.ok(CONDITIONS.includes('enemy_low_hp'));
       assert.ok(CONDITIONS.includes('module_ready'));
       assert.ok(CONDITIONS.includes('in_hazard'));
+      assert.ok(CONDITIONS.includes('near_wall'));
+      assert.ok(CONDITIONS.includes('cover_available'));
+      assert.ok(CONDITIONS.includes('terrain_slow'));
+      assert.ok(CONDITIONS.includes('incoming_fire'));
+      assert.ok(CONDITIONS.includes('enemy_shield_up'));
+      assert.ok(CONDITIONS.includes('shield_broken'));
+      assert.ok(CONDITIONS.includes('pickup_nearby'));
     });
   });
 
   describe('ACTIONS', () => {
-    it('should have all 7 actions', () => {
-      assert.equal(ACTIONS.length, 7);
+    it('should have all 12 actions', () => {
+      assert.equal(ACTIONS.length, 12);
       assert.ok(ACTIONS.includes('attack'));
       assert.ok(ACTIONS.includes('rush'));
       assert.ok(ACTIONS.includes('kite'));
@@ -292,17 +314,43 @@ describe('program.js', () => {
       assert.ok(ACTIONS.includes('take_cover'));
       assert.ok(ACTIONS.includes('use_module'));
       assert.ok(ACTIONS.includes('evade_hazard'));
+      assert.ok(ACTIONS.includes('roam_attack'));
+      assert.ok(ACTIONS.includes('patrol'));
+      assert.ok(ACTIONS.includes('dodge_dash'));
+      assert.ok(ACTIONS.includes('grab_pickup'));
+      assert.ok(ACTIONS.includes('drop_mine'));
+    });
+
+    it('ACTION_META should have entries for all actions', () => {
+      for (const a of ACTIONS) {
+        assert.ok(ACTION_META[a], `ACTION_META missing entry for ${a}`);
+        assert.equal(ACTION_META[a].id, a);
+        assert.ok(ACTION_META[a].label, `ACTION_META[${a}] missing label`);
+      }
+    });
+  });
+
+  describe('CONDITION_META', () => {
+    it('should have entries for all conditions', () => {
+      for (const c of CONDITIONS) {
+        assert.ok(CONDITION_META[c], `CONDITION_META missing entry for ${c}`);
+        assert.equal(CONDITION_META[c].id, c);
+        assert.ok(CONDITION_META[c].label, `CONDITION_META[${c}] missing label`);
+        assert.ok(CONDITION_META[c].sensor, `CONDITION_META[${c}] missing sensor`);
+      }
     });
   });
 
   describe('PROGRAM_PRESETS', () => {
-    it('should have all 4 presets', () => {
-      assert.equal(PROGRAM_PRESETS.length, 4);
+    it('should have all 6 presets', () => {
+      assert.equal(PROGRAM_PRESETS.length, 6);
       const ids = PROGRAM_PRESETS.map((p) => p.id);
       assert.ok(ids.includes('sniper_kite'));
       assert.ok(ids.includes('berserker_ram'));
       assert.ok(ids.includes('fort_tank'));
       assert.ok(ids.includes('allround'));
+      assert.ok(ids.includes('mine_trap'));
+      assert.ok(ids.includes('powerup_hunter'));
     });
 
     it('should have valid rules', () => {

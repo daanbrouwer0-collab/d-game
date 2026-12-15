@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createRng, hasLineOfSight, createBattle, stepBattle, runFullBattle } from './sim.js';
+import { createRng, hasLineOfSight, createBattle, stepBattle, runFullBattle, analyzeBattle } from './sim.js';
 import { ARENA_SIZE } from './arenas.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -508,5 +508,212 @@ describe('Visual effects', () => {
 
     assert.ok(sim.battleLog.length > 0 || sim.bots[0].stats.shotsFired > 0,
       'Battle should produce visible activity');
+  });
+});
+
+
+// ── Bot Arena 2.0: Roaming, Terrain Physics, Shields, 6 Weapons, Mines, Pickups & Analysis ──
+
+describe('Bot Arena 2.0 — Dynamic Roaming & Terrain Physics', () => {
+  it('bots actively roam and travel > 100px instead of standing still', () => {
+    const a = {
+      name: 'RoamerA', chassis: 'scout', drivetrain: 'wheels', sensors: ['radar', 'lidar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'turbo',
+      program: [{ condition: 'always', action: 'roam_attack' }],
+    };
+    const b = {
+      name: 'RoamerB', chassis: 'striker', drivetrain: 'hover', sensors: ['radar', 'lidar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'shield',
+      program: [{ condition: 'always', action: 'patrol' }],
+    };
+    const sim = createBattle(a, b, 'colosseum', { seed: 201, maxTime: 20 });
+    for (let i = 0; i < 300 && !sim.winner; i++) stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[0].distanceTraveled > 100, `Bot A should roam >100px, got ${sim.bots[0].distanceTraveled}`);
+    assert.ok(sim.bots[1].distanceTraveled > 100, `Bot B should roam >100px, got ${sim.bots[1].distanceTraveled}`);
+  });
+
+  it('mud terrain slows wheels significantly more than hover or treads', () => {
+    const wheelBot = {
+      name: 'Wheels', chassis: 'scout', drivetrain: 'wheels', sensors: ['radar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'shield',
+      program: [{ condition: 'always', action: 'rush' }],
+    };
+    const hoverBot = {
+      name: 'Hover', chassis: 'scout', drivetrain: 'hover', sensors: ['radar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'shield',
+      program: [{ condition: 'always', action: 'rush' }],
+    };
+    const dummy = makeBot({ name: 'Target', chassis: 'tank', program: [{ condition: 'always', action: 'take_cover' }] });
+
+    const simW = createBattle(wheelBot, dummy, 'swamp', { seed: 202 });
+    const simH = createBattle(hoverBot, dummy, 'swamp', { seed: 202 });
+    // Place both inside the big mud circle at (300, 400, r=80)
+    simW.bots[0].x = 270; simW.bots[0].y = 400; simW.bots[1].x = 500; simW.bots[1].y = 400;
+    simH.bots[0].x = 270; simH.bots[0].y = 400; simH.bots[1].x = 500; simH.bots[1].y = 400;
+    for (let i = 0; i < 40; i++) {
+      stepBattle(simW, 1 / 60);
+      stepBattle(simH, 1 / 60);
+    }
+    assert.ok(
+      simH.bots[0].distanceTraveled > simW.bots[0].distanceTraveled * 1.15,
+      `Hover (${simH.bots[0].distanceTraveled.toFixed(1)}) should outpace Wheels (${simW.bots[0].distanceTraveled.toFixed(1)}) in mud`
+    );
+  });
+
+  it('ice terrain causes sliding momentum drift', () => {
+    const iceBot = {
+      name: 'Drifter', chassis: 'scout', drivetrain: 'wheels', sensors: ['radar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'shield',
+      program: [{ condition: 'always', action: 'patrol' }],
+    };
+    const sim = createBattle(iceBot, BOT_B, 'ice', { seed: 203 });
+    sim.bots[0].x = 120; sim.bots[0].y = 200;
+    sim.bots[0].vx = 180; sim.bots[0].vy = 0;
+    stepBattle(sim, 1 / 60);
+    assert.equal(sim.bots[0].terrainState.onIce, true);
+    assert.ok(Math.abs(sim.bots[0].vx) > 100, 'Bot on ice should retain momentum drift');
+  });
+
+  it('hover drivetrain reduces lava DPS by 65% compared to wheels', () => {
+    const wBot = { name: 'W', chassis: 'tank', drivetrain: 'wheels', weapon: 'plasma', shield: 'energy_shield', module: 'shield', program: [{ condition: 'always', action: 'attack' }] };
+    const hBot = { name: 'H', chassis: 'tank', drivetrain: 'hover', weapon: 'plasma', shield: 'energy_shield', module: 'shield', program: [{ condition: 'always', action: 'attack' }] };
+    const simW = createBattle(wBot, BOT_B, 'lava', { seed: 204 });
+    const simH = createBattle(hBot, BOT_B, 'lava', { seed: 204 });
+    simW.bots[0].x = 300; simW.bots[0].y = 300; simW.bots[1].x = 550; simW.bots[1].y = 550;
+    simH.bots[0].x = 300; simH.bots[0].y = 300; simH.bots[1].x = 550; simH.bots[1].y = 550;
+    for (let i = 0; i < 45; i++) {
+      stepBattle(simW, 1 / 60);
+      stepBattle(simH, 1 / 60);
+    }
+    assert.ok(
+      simH.bots[0].stats.hazardDamageTaken < simW.bots[0].stats.hazardDamageTaken * 0.55,
+      `Hover lava dmg (${simH.bots[0].stats.hazardDamageTaken}) should be much lower than Wheels (${simW.bots[0].stats.hazardDamageTaken})`
+    );
+  });
+
+  it('all 6 arenas (including ice and swamp) complete cleanly', () => {
+    for (const id of ['colosseum', 'lava', 'neon', 'dome', 'ice', 'swamp']) {
+      const sim = runFullBattle(BOT_A, BOT_B, id, { seed: 205, maxTime: 45 });
+      assert.ok(sim.winner !== null, `${id} should finish with a winner`);
+      for (const b of sim.bots) {
+        assert.ok(!Number.isNaN(b.hp) && !Number.isNaN(b.shieldHp) && !Number.isNaN(b.x), `${id} has NaN`);
+      }
+    }
+  });
+});
+
+describe('Bot Arena 2.0 — Shields, New Weapons, Mines & Pickups', () => {
+  it('flamethrower deals hit damage and applies burn DoT', () => {
+    const pyro = {
+      name: 'Pyro', chassis: 'striker', drivetrain: 'wheels', sensors: ['radar'],
+      weapon: 'flamethrower', shield: 'energy_shield', module: 'turbo',
+      program: [{ condition: 'always', action: 'rush' }],
+    };
+    const sim = createBattle(pyro, BOT_B, 'colosseum', { seed: 206 });
+    sim.bots[0].x = 260; sim.bots[0].y = 300;
+    sim.bots[1].x = 320; sim.bots[1].y = 300;
+    sim.bots[1].shieldHp = 0;
+    for (let i = 0; i < 20; i++) stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[1].burnTimer > 0, 'Target should be burning from flamethrower');
+    assert.ok(sim.bots[1].hp < sim.bots[1].maxHp, 'Target should take flame + burn damage');
+  });
+
+  it('emp_cannon strips shields at 2.5x multiplier and slows target', () => {
+    const empShooter = {
+      name: 'Ion', chassis: 'sniper', drivetrain: 'hover', sensors: ['radar', 'threat'],
+      weapon: 'emp_cannon', shield: 'energy_shield', module: 'shield',
+      program: [{ condition: 'always', action: 'attack' }],
+    };
+    const shielded = {
+      name: 'TankS', chassis: 'tank', drivetrain: 'treads', sensors: ['radar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'repair',
+      program: [{ condition: 'always', action: 'attack' }],
+    };
+    const sim = createBattle(empShooter, shielded, 'colosseum', { seed: 207 });
+    sim.bots[0].x = 200; sim.bots[0].y = 300;
+    sim.bots[1].x = 320; sim.bots[1].y = 300;
+    const shieldStart = sim.bots[1].shieldHp;
+    for (let i = 0; i < 45; i++) stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[1].shieldHp < shieldStart - 20, `EMP cannon should heavily strip shield (${shieldStart} -> ${sim.bots[1].shieldHp})`);
+    assert.ok(sim.bots[1].empSlowTimer > 0, 'EMP cannon should apply slow debuff');
+  });
+
+  it('nano_hull passively regenerates HP', () => {
+    const nano = {
+      name: 'Nano', chassis: 'tank', drivetrain: 'treads', sensors: ['diag'],
+      weapon: 'plasma', shield: 'nano_hull', module: 'shield',
+      program: [{ condition: 'always', action: 'kite' }],
+    };
+    const sim = createBattle(nano, BOT_B, 'colosseum', { seed: 208 });
+    sim.bots[0].hp = 50;
+    sim.bots[0].x = 60; sim.bots[0].y = 60;
+    sim.bots[1].x = 540; sim.bots[1].y = 540;
+    for (let i = 0; i < 60; i++) stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[0].hp > 52, `Nano hull should regen HP: 50 -> ${sim.bots[0].hp}`);
+  });
+
+  it('mine module drops an armed mine that detonates on enemy proximity', () => {
+    const miner = {
+      name: 'Miner', chassis: 'striker', drivetrain: 'wheels', sensors: ['radar'],
+      weapon: 'plasma', shield: 'energy_shield', module: 'mine',
+      program: [{ condition: 'always', action: 'drop_mine' }],
+    };
+    const sim = createBattle(miner, BOT_B, 'colosseum', { seed: 209 });
+    sim.bots[0].x = 300; sim.bots[0].y = 300;
+    sim.bots[1].x = 520; sim.bots[1].y = 300;
+    stepBattle(sim, 1 / 60);
+    assert.equal(sim.mines.length, 1, 'Mine should be dropped');
+    const mine = sim.mines[0];
+    // Arm the mine
+    for (let i = 0; i < 45; i++) stepBattle(sim, 1 / 60);
+    assert.equal(mine.armTimer, 0, 'Mine should be armed');
+    // Move enemy onto mine
+    sim.bots[1].shieldHp = 0;
+    const hpBefore = sim.bots[1].hp;
+    sim.bots[1].x = mine.x;
+    sim.bots[1].y = mine.y;
+    stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[1].hp < hpBefore, 'Enemy should take splash damage from armed mine');
+    assert.ok(sim.bots[0].stats.mineDamage > 0, 'Owner should record mineDamage');
+  });
+
+  it('jumpjets dodge_dash performs rapid jet leap and triggers cooldown', () => {
+    const jumper = {
+      name: 'Jumper', chassis: 'scout', drivetrain: 'jumpjets', sensors: ['radar', 'threat'],
+      weapon: 'plasma', shield: 'phase_cloak', module: 'turbo',
+      program: [{ condition: 'always', action: 'dodge_dash' }],
+    };
+    const sim = createBattle(jumper, BOT_B, 'colosseum', { seed: 210 });
+    stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[0].dashCooldown > 0, 'Jump-jet dash should put dash on cooldown');
+    assert.ok(sim.bots[0].distanceTraveled > 40, `Dash should move bot quickly (${sim.bots[0].distanceTraveled})`);
+  });
+
+  it('arena power-ups spawn and heal/buff the bot that grabs them', () => {
+    const sim = createBattle(BOT_A, BOT_B, 'colosseum', { seed: 211, enablePickups: true });
+    // Advance past first pickup spawn (3.5s)
+    for (let i = 0; i < 240 && sim.pickups.length === 0; i++) {
+      stepBattle(sim, 1 / 60);
+    }
+    assert.ok(sim.pickups.length >= 1, 'A power-up should spawn during battle');
+    // Place medkit directly on Bot A with low HP
+    sim.pickups[0].kind = 'medkit';
+    sim.bots[0].hp = 40;
+    sim.bots[0].x = sim.pickups[0].x;
+    sim.bots[0].y = sim.pickups[0].y;
+    stepBattle(sim, 1 / 60);
+    assert.ok(sim.bots[0].hp > 70, `Medkit should heal bot: 40 -> ${sim.bots[0].hp}`);
+    assert.ok(sim.bots[0].stats.pickupsGrabbed >= 1, 'Should increment pickupsGrabbed');
+  });
+
+  it('analyzeBattle returns Dutch tactical breakdown and concrete tips', () => {
+    const sim = runFullBattle(BOT_A, BOT_B, 'lava', { seed: 212, maxTime: 40 });
+    const report = analyzeBattle(sim);
+    assert.equal(report.arenaId, 'lava');
+    assert.equal(report.bots.length, 2);
+    assert.ok(typeof report.headline === 'string' && report.headline.length > 5);
+    assert.ok(Array.isArray(report.tips.A) && report.tips.A.length >= 2);
+    assert.ok(Array.isArray(report.tips.B) && report.tips.B.length >= 2);
+    assert.ok(report.bots[0].distanceTraveled > 0);
   });
 });
