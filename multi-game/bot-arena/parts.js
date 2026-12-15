@@ -257,7 +257,7 @@ export const SENSORS = [
     name: 'Lidar-Scanner',
     description: 'Detecteert terrein, muren en dekkingspunten.',
     rangeBonus: 0,
-    unlocks: ['in_hazard', 'terrain_slow', 'near_wall', 'cover_available'],
+    unlocks: ['in_hazard', 'terrain_slow', 'near_wall', 'cover_available', 'behind_cover'],
     cost: 8,
   },
   {
@@ -273,7 +273,7 @@ export const SENSORS = [
     name: 'Diagnostiek-Chip',
     description: 'Scan eigen HP, schild en power-ups.',
     rangeBonus: 0,
-    unlocks: ['self_low_hp', 'shield_broken', 'pickup_nearby'],
+    unlocks: ['self_low_hp', 'shield_broken', 'pickup_nearby', 'low_ammo', 'low_battery', 'supply_nearby', 'upgrade_nearby'],
     cost: 10,
   },
 ];
