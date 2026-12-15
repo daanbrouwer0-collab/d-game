@@ -6,6 +6,8 @@ import { runFullBattle, analyzeBattle } from "./sim.js";
 import { ARENA_SIZE, ARENAS } from "./arenas.js";
 import { createStarterBots } from "./roster.js";
 import { CAMPAIGN_BOSSES } from "./campaign.js";
+import { BASE_BOT_BUDGET, calculateBotCost, isWithinBudget } from "./parts.js";
+import { PROGRAM_PRESETS } from "./program.js";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -262,5 +264,215 @@ describe("Balance: seeded consistency & best-of-3", () => {
     const sim = runFullBattle(starters[0], starters[1], "dome", { seed: 500 });
     assert.ok(sim.time >= 3, `battle too short: ${sim.time}s`);
     assert.ok(sim.time <= 62, `battle too long: ${sim.time}s`);
+  });
+});
+
+// ─── Test Group 4: Budget Compliance — All Starter Bots ─────────────────────
+
+describe("Balance: budget compliance (BASE_BOT_BUDGET = 100 Cr)", () => {
+  const starters = createStarterBots();
+
+  it("all 4 starter bots fit within BASE_BOT_BUDGET", () => {
+    assert.equal(starters.length, 4, "expected exactly 4 starter bots");
+    for (const bot of starters) {
+      const budget = isWithinBudget(bot, BASE_BOT_BUDGET);
+      assert.ok(budget.ok,
+        `starter bot '${bot.name}' (${bot.id}) exceeds budget: ${budget.total} Cr > ${BASE_BOT_BUDGET} Cr`);
+    }
+  });
+
+  it("calculateBotCost returns valid breakdown for each starter", () => {
+    for (const bot of starters) {
+      const cost = calculateBotCost(bot);
+      assert.ok(isFiniteNum(cost.total), `${bot.name}: total is not finite (${cost.total})`);
+      assert.ok(typeof cost.breakdown === "object", `${bot.name}: breakdown missing`);
+      // All breakdown fields must be non-negative numbers
+      for (const [part, val] of Object.entries(cost.breakdown)) {
+        assert.ok(isFiniteNum(val) && val >= 0,
+          `${bot.name}: breakdown.${part} is invalid (${val})`);
+      }
+    }
+  });
+
+  it("isWithinBudget reports correct remaining for each starter", () => {
+    for (const bot of starters) {
+      const budget = isWithinBudget(bot, BASE_BOT_BUDGET);
+      assert.ok(budget.remaining >= 0,
+        `${bot.name}: remaining is negative (${budget.remaining})`);
+      assert.equal(budget.overBy, 0,
+        `${bot.name}: overBy should be 0 when within budget`);
+    }
+  });
+});
+
+// ─── Test Group 5: Voorraad-Jager Supply & Pickup Collection ────────────────
+
+describe("Balance: Voorraad-Jager grabs supplies across arenas", () => {
+  const starters = createStarterBots();
+  const arenaIds = ARENAS.map((a) => a.id);
+
+  // Build a Voorraad-Jager bot using the preset program + diag sensor for supply detection
+  function buildVoorraadJagerBot() {
+    const preset = PROGRAM_PRESETS.find((p) => p.id === "voorraad_jager");
+    assert.ok(preset, "voorraad_jager preset not found");
+    return {
+      id: "test-voorraad-jager",
+      name: "Voorraad-Jager Test",
+      chassis: "scout",
+      drivetrain: "wheels",
+      sensors: ["radar", "diag"],
+      weapon: "plasma",
+      shield: "energy_shield",
+      module: "turbo",
+      accentColor: "#3d9a7a",
+      upgrades: { hp: 0, speed: 1, damage: 0, energy: 0 },
+      program: preset.rules,
+    };
+  }
+
+  it("Voorraad-Jager bot is within budget", () => {
+    const bot = buildVoorraadJagerBot();
+    const budget = isWithinBudget(bot, BASE_BOT_BUDGET);
+    assert.ok(budget.ok, `Voorraad-Jager exceeds budget: ${budget.total} Cr`);
+  });
+
+  it("Voorraad-Jager grabs at least one pickup in colosseum", () => {
+    const bot = buildVoorraadJagerBot();
+    const sim = runFullBattle(bot, starters[1], "colosseum", { seed: 700, enablePickups: true });
+    assertSimClean(sim, "voorraad-jager colosseum");
+    const totalCrates = sim.bots[0].stats.cratesGrabbed + sim.bots[1].stats.cratesGrabbed;
+    const totalPickups = sim.bots[0].stats.pickupsGrabbed + sim.bots[1].stats.pickupsGrabbed;
+    assert.ok(totalCrates > 0 || totalPickups > 0,
+      `Voorraad-Jager grabbed nothing in colosseum (crates=${totalCrates}, pickups=${totalPickups})`);
+  });
+
+  it("Voorraad-Jager grabs at least one pickup across multiple arenas", () => {
+    const bot = buildVoorraadJagerBot();
+    let totalGrabbed = 0;
+
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(bot, starters[2], arenaId, { seed: 801, enablePickups: true });
+      assertSimClean(sim, `voorraad-jager ${arenaId}`);
+      totalGrabbed += sim.bots[0].stats.cratesGrabbed + sim.bots[0].stats.pickupsGrabbed;
+    }
+
+    // Across 6 arenas, the Voorraad-Jager should grab at least one supply somewhere
+    assert.ok(totalGrabbed > 0,
+      `Voorraad-Jager grabbed nothing across all 6 arenas (total=${totalGrabbed})`);
+  });
+
+  it("supply crates spawn in every arena (enablePickups=true)", () => {
+    const bot = buildVoorraadJagerBot();
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(bot, starters[0], arenaId, { seed: 900, enablePickups: true });
+      // At battle start there should be supply pickups spawned
+      assert.ok(sim.pickups.length > 0 || sim.bots[0].stats.cratesGrabbed + sim.bots[1].stats.cratesGrabbed > 0,
+        `arena=${arenaId}: no supply crates spawned or grabbed`);
+    }
+  });
+});
+
+// ─── Test Group 6: Finite Ammo & Battery — All Arenas × All Bosses ──────────
+
+describe("Balance: finite ammo & battery battles complete cleanly", () => {
+  const starters = createStarterBots();
+  const arenaIds = ARENAS.map((a) => a.id);
+
+  // Use a bot with finite ammo (plasma weapon has maxAmmo=18) to stress-test ammo depletion
+  function buildFiniteAmmoBot() {
+    return {
+      id: "test-finite-ammo",
+      name: "Test Plasma Bot",
+      chassis: "scout",
+      drivetrain: "wheels",
+      sensors: ["radar"],
+      weapon: "plasma", // maxAmmo: 18, finite!
+      shield: "energy_shield",
+      module: "turbo",
+      accentColor: "#6eb5ff",
+      upgrades: { hp: 0, speed: 0, damage: 0, energy: 0 },
+      program: [
+        { condition: "ammo_empty", action: "seek_ammo" },
+        { condition: "low_battery", action: "seek_battery" },
+        { condition: "enemy_in_range", action: "attack" },
+        { condition: "always", action: "roam_attack" },
+      ],
+    };
+  }
+
+  it("finite ammo bot battles complete cleanly across all 6 arenas", () => {
+    const finiteBot = buildFiniteAmmoBot();
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(finiteBot, starters[1], arenaId, { seed: 1000, enablePickups: true });
+      assertSimClean(sim, `finite-ammo arena=${arenaId}`);
+      // Verify ammo is finite (not NaN)
+      for (let i = 0; i < 2; i++) {
+        const bot = sim.bots[i];
+        if (bot.maxAmmo !== null) {
+          assert.ok(isFiniteNum(bot.ammo), `finite-ammo arena=${arenaId} bot[${i}].ammo is not finite (${bot.ammo})`);
+          assert.ok(bot.ammo >= 0, `finite-ammo arena=${arenaId} bot[${i}].ammo went negative (${bot.ammo})`);
+        }
+      }
+    }
+  });
+
+  it("all 10 bosses fight cleanly on their arenas with finite ammo & battery", () => {
+    const finiteBot = buildFiniteAmmoBot();
+    for (const boss of CAMPAIGN_BOSSES) {
+      const sim = runFullBattle(finiteBot, boss.bot, boss.arenaId, { seed: 2000 + boss.order, enablePickups: true });
+      assertSimClean(sim, `finite-ammo boss=${boss.bot.id} arena=${boss.arenaId}`);
+
+      // Verify energy/battery is finite and non-negative for both bots
+      for (let i = 0; i < 2; i++) {
+        const bot = sim.bots[i];
+        assert.ok(isFiniteNum(bot.energy), `boss=${boss.bot.id} bot[${i}].energy not finite (${bot.energy})`);
+        assert.ok(bot.energy >= 0, `boss=${boss.bot.id} bot[${i}].energy went negative (${bot.energy})`);
+      }
+
+      // Verify winner is valid
+      assert.ok(sim.winner === "A" || sim.winner === "B" || sim.winner === "draw",
+        `boss=${boss.bot.id}: invalid winner '${sim.winner}'`);
+    }
+  });
+
+  it("all 6 arenas × all 10 bosses produce zero NaN across all stats", () => {
+    const finiteBot = buildFiniteAmmoBot();
+    // Run a subset: each boss on its own arena + cross-arena combinations
+    for (const boss of CAMPAIGN_BOSSES) {
+      for (const arenaId of arenaIds) {
+        const sim = runFullBattle(finiteBot, boss.bot, arenaId, { seed: 3000 + boss.order * 7, enablePickups: true });
+        // Full NaN check on all numeric bot properties
+        for (let i = 0; i < 2; i++) {
+          const bot = sim.bots[i];
+          assert.ok(!Number.isNaN(bot.x), `NaN x: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(bot.y), `NaN y: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(bot.hp), `NaN hp: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(bot.energy), `NaN energy: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(bot.shieldHp), `NaN shieldHp: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+          if (bot.maxAmmo !== null) {
+            assert.ok(!Number.isNaN(bot.ammo), `NaN ammo: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+          }
+          for (const [key, val] of Object.entries(bot.stats)) {
+            if (typeof val === "number") {
+              assert.ok(!Number.isNaN(val),
+                `NaN stats.${key}: boss=${boss.bot.id} arena=${arenaId} bot[${i}]`);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("battles with finite ammo still produce valid winners (not stuck)", () => {
+    const finiteBot = buildFiniteAmmoBot();
+    // Run battles that would exhaust ammo and verify they still finish
+    let validWinners = 0;
+    for (let seed = 4000; seed <= 4010; seed++) {
+      const sim = runFullBattle(finiteBot, starters[3], "lava", { seed, enablePickups: true });
+      assert.ok(sim.winner === "A" || sim.winner === "B" || sim.winner === "draw",
+        `seed=${seed}: invalid winner '${sim.winner}'`);
+      validWinners++;
+    }
+    assert.equal(validWinners, 11, "all 11 battles should have valid winners");
   });
 });

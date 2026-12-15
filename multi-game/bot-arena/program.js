@@ -19,7 +19,14 @@ export const CONDITIONS = [
   'incoming_fire',
   'enemy_shield_up',
   'shield_broken',
-  'pickup_nearby'
+  'pickup_nearby',
+  // Resource & cover condities:
+  'ammo_empty',
+  'low_ammo',
+  'low_battery',
+  'supply_nearby',
+  'upgrade_nearby',
+  'behind_cover'
 ];
 
 export const ACTIONS = [
@@ -35,7 +42,13 @@ export const ACTIONS = [
   'patrol',
   'dodge_dash',
   'grab_pickup',
-  'drop_mine'
+  'drop_mine',
+  // Resource & cover acties:
+  'seek_ammo',
+  'seek_battery',
+  'seek_upgrade',
+  'peek_cover',
+  'ram_melee'
 ];
 
 export const PROGRAM_PRESETS = [
@@ -101,6 +114,30 @@ export const PROGRAM_PRESETS = [
       { condition: 'always', action: 'roam_attack' },
     ],
   },
+  {
+    id: 'voorraad_jager',
+    name: 'Voorraad-Jager',
+    description: 'Zoek munitie, batterijen en upgrades op de kaart.',
+    rules: [
+      { condition: 'ammo_empty', action: 'seek_ammo' },
+      { condition: 'low_battery', action: 'seek_battery' },
+      { condition: 'supply_nearby', action: 'seek_ammo' },
+      { condition: 'upgrade_nearby', action: 'seek_upgrade' },
+      { condition: 'enemy_in_range', action: 'attack' },
+      { condition: 'always', action: 'roam_attack' },
+    ],
+  },
+  {
+    id: 'dekking_schutter',
+    name: 'Dekking-Schutter',
+    description: 'Gebruik dekking en pik rond de hoeken.',
+    rules: [
+      { condition: 'behind_cover', action: 'peek_cover' },
+      { condition: 'cover_available', action: 'take_cover' },
+      { condition: 'enemy_in_range', action: 'attack' },
+      { condition: 'always', action: 'strafe' },
+    ],
+  },
 ];
 
 export const CONDITION_META = {
@@ -119,6 +156,12 @@ export const CONDITION_META = {
   enemy_shield_up: { id: 'enemy_shield_up', label: 'Vijandschild actief', sensor: 'threat' },
   shield_broken: { id: 'shield_broken', label: 'Schild kapot', sensor: 'diag' },
   pickup_nearby: { id: 'pickup_nearby', label: 'Pakje in buurt', sensor: 'diag' },
+  ammo_empty: { id: 'ammo_empty', label: 'Munitie op', sensor: 'basic' },
+  low_ammo: { id: 'low_ammo', label: 'Munitie laag', sensor: 'diag' },
+  low_battery: { id: 'low_battery', label: 'Batterij laag', sensor: 'diag' },
+  supply_nearby: { id: 'supply_nearby', label: 'Voorraad in buurt', sensor: 'diag' },
+  upgrade_nearby: { id: 'upgrade_nearby', label: 'Upgrade in buurt', sensor: 'diag' },
+  behind_cover: { id: 'behind_cover', label: 'Achter dekking', sensor: 'lidar' },
 };
 
 export const ACTION_META = {
@@ -142,6 +185,11 @@ export const ACTION_META = {
     label: 'Laat mijn vallen', 
     requiresActuator: { field: 'module', value: 'mine' } 
   },
+  seek_ammo: { id: 'seek_ammo', label: 'Zoek munitie', requiresActuator: null },
+  seek_battery: { id: 'seek_battery', label: 'Zoek batterij', requiresActuator: null },
+  seek_upgrade: { id: 'seek_upgrade', label: 'Pak upgrade', requiresActuator: null },
+  peek_cover: { id: 'peek_cover', label: 'Dekking & Piek', requiresActuator: null },
+  ram_melee: { id: 'ram_melee', label: 'Nood-ram', requiresActuator: null },
 };
 
 /**
@@ -221,7 +269,8 @@ export function getUnlockedActions(botConfig) {
   
   const unlocked = new Set([
     'attack', 'rush', 'kite', 'strafe', 'take_cover', 
-    'use_module', 'evade_hazard', 'roam_attack', 'patrol', 'grab_pickup'
+    'use_module', 'evade_hazard', 'roam_attack', 'patrol', 'grab_pickup',
+    'seek_ammo', 'seek_battery', 'seek_upgrade', 'peek_cover', 'ram_melee'
   ]);
   
   // Check drivetrain for dodge_dash (supports both config string and runtime bot object)
@@ -415,6 +464,77 @@ function checkCondition(condition, bot, enemy, arenaOrSim, weapon, moduleSpec) {
         });
       }
       return false;
+
+    case 'ammo_empty':
+      return bot.maxAmmo !== null && bot.maxAmmo !== undefined && bot.ammo <= 0;
+
+    case 'low_ammo':
+      return bot.maxAmmo > 0 && bot.ammo / bot.maxAmmo < 0.35;
+
+    case 'low_battery':
+      return bot.maxEnergy > 0 && bot.energy / bot.maxEnergy < 0.30;
+
+    case 'supply_nearby': {
+      if (!sim || !Array.isArray(sim.pickups)) return false;
+      const supplyKinds = ['ammo_crate', 'battery_cell'];
+      return sim.pickups.some(p => {
+        if (!supplyKinds.includes(p.kind)) return false;
+        const d = Math.hypot(bot.x - p.x, bot.y - p.y);
+        return d <= 190;
+      });
+    }
+
+    case 'upgrade_nearby': {
+      if (!sim || !Array.isArray(sim.pickups)) return false;
+      const upgradeKinds = ['overdrive', 'rapid_fire', 'heavy_armor', 'vampiric', 'medkit', 'shield_cell'];
+      return sim.pickups.some(p => {
+        if (!upgradeKinds.includes(p.kind)) return false;
+        const d = Math.hypot(bot.x - p.x, bot.y - p.y);
+        return d <= 190;
+      });
+    }
+
+    case 'behind_cover': {
+      // Bot has an active obstacle within 70px that breaks line-of-sight to enemy or shields bot
+      if (!arena || !Array.isArray(arena.obstacles)) return false;
+      const obstacles = arena.obstacles.filter(o => !o.destroyed);
+      for (const obs of obstacles) {
+        // Check if obstacle is within 70px of bot
+        let obsDist;
+        if (obs.r !== undefined) {
+          obsDist = Math.hypot(bot.x - obs.x, bot.y - obs.y) - obs.r;
+        } else if (obs.w !== undefined && obs.h !== undefined) {
+          // Rectangle obstacle — distance to nearest edge
+          const cx = Math.max(obs.x - obs.w / 2, Math.min(bot.x, obs.x + obs.w / 2));
+          const cy = Math.max(obs.y - obs.h / 2, Math.min(bot.y, obs.y + obs.h / 2));
+          obsDist = Math.hypot(bot.x - cx, bot.y - cy);
+        } else {
+          obsDist = Math.hypot(bot.x - obs.x, bot.y - obs.y) - (obs.r || 15);
+        }
+        if (obsDist > 70) continue;
+
+        // Check if obstacle blocks line-of-sight to enemy
+        // Simple check: does the line segment from bot to enemy pass near/through the obstacle?
+        const dx = enemy.x - bot.x;
+        const dy = enemy.y - bot.y;
+        const len = Math.hypot(dx, dy);
+        if (len === 0) continue;
+
+        // Project obstacle center onto bot->enemy line
+        const t = ((obs.x - bot.x) * dx + (obs.y - bot.y) * dy) / (len * len);
+        if (t < 0 || t > 1) continue; // Obstacle is behind bot or past enemy
+
+        const projX = bot.x + t * dx;
+        const projY = bot.y + t * dy;
+        const perpDist = Math.hypot(obs.x - projX, obs.y - projY);
+        const obsRadius = obs.r || Math.max((obs.w || 30) / 2, (obs.h || 30) / 2);
+
+        if (perpDist <= obsRadius + bot.radius) {
+          return true; // Obstacle blocks line of sight
+        }
+      }
+      return false;
+    }
       
     default:
       return false;

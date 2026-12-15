@@ -284,8 +284,8 @@ describe('arenas.js', () => {
 
 describe('program.js', () => {
   describe('CONDITIONS', () => {
-    it('should have all 15 conditions', () => {
-      assert.equal(CONDITIONS.length, 15);
+    it('should have all 21 conditions', () => {
+      assert.equal(CONDITIONS.length, 21);
       assert.ok(CONDITIONS.includes('always'));
       assert.ok(CONDITIONS.includes('enemy_close'));
       assert.ok(CONDITIONS.includes('enemy_far'));
@@ -305,8 +305,8 @@ describe('program.js', () => {
   });
 
   describe('ACTIONS', () => {
-    it('should have all 12 actions', () => {
-      assert.equal(ACTIONS.length, 12);
+    it('should have all 17 actions', () => {
+      assert.equal(ACTIONS.length, 17);
       assert.ok(ACTIONS.includes('attack'));
       assert.ok(ACTIONS.includes('rush'));
       assert.ok(ACTIONS.includes('kite'));
@@ -342,8 +342,8 @@ describe('program.js', () => {
   });
 
   describe('PROGRAM_PRESETS', () => {
-    it('should have all 6 presets', () => {
-      assert.equal(PROGRAM_PRESETS.length, 6);
+    it('should have all 8 presets', () => {
+      assert.equal(PROGRAM_PRESETS.length, 8);
       const ids = PROGRAM_PRESETS.map((p) => p.id);
       assert.ok(ids.includes('sniper_kite'));
       assert.ok(ids.includes('berserker_ram'));

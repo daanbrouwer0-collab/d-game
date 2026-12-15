@@ -281,6 +281,7 @@
 
 .ba-arena-card {
   background: var(--ba-panel);
+  color: var(--ba-text);
   border: 2px solid var(--ba-line);
   border-radius: var(--ba-radius-sm);
   padding: 0.6rem 0.4rem;
@@ -1075,3 +1076,111 @@
   font-weight: 600;
   text-align: center;
 }
+
+
+/* ─── Bot Arena 3.0 Budget, Ammo, Battery & Temp-Upgrade Styles ─────────── */
+.ba-budget-box {
+  position: sticky;
+  top: 0.25rem;
+  z-index: 10;
+  background: var(--ba-panel);
+  border: 2px solid var(--ba-accent);
+  border-radius: var(--ba-radius);
+  padding: 0.55rem 0.7rem;
+  margin-bottom: 0.75rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.ba-budget-box.is-warn { border-color: var(--ba-o); }
+.ba-budget-box.is-over { border-color: var(--ba-danger); background: #2d1f26; }
+
+.ba-budget-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+
+.ba-budget-rem { color: var(--ba-muted); font-size: 0.75rem; }
+.ba-budget-box.is-over .ba-budget-rem { color: #ff8a8a; }
+
+.ba-budget-fill.is-ok { background: var(--ba-accent); }
+.ba-budget-fill.is-warn { background: var(--ba-o); }
+.ba-budget-fill.is-over { background: var(--ba-danger); }
+
+.ba-btn-autofit {
+  margin-top: 0.45rem;
+  width: 100%;
+  background: rgba(240, 180, 90, 0.2);
+  border: 1px solid var(--ba-o);
+  color: var(--ba-o);
+}
+
+.ba-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.ba-cost-pill {
+  flex-shrink: 0;
+  padding: 0.1rem 0.38rem;
+  border-radius: 6px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: rgba(240, 180, 90, 0.16);
+  color: var(--ba-o);
+  border: 1px solid rgba(240, 180, 90, 0.35);
+}
+
+.ba-hud-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.ba-hud-name-row .ba-hud-name { margin-bottom: 0; }
+
+.ba-hud-ammo {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--ba-o);
+  white-space: nowrap;
+}
+
+.ba-hud-ammo.is-empty { color: #ff6b7a; }
+
+.ba-bar-fill-energy.is-low { background: #ef5350; }
+
+.ba-buff-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.25rem;
+  min-height: 1rem;
+}
+
+.ba-buff-pill {
+  display: inline-block;
+  padding: 0.08rem 0.32rem;
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.ba-buff-overdrive { background: #d97706; }
+.ba-buff-rapid { background: #ea580c; }
+.ba-buff-armor { background: #0284c7; }
+.ba-buff-vamp { background: #be123c; }
+
+.ba-part-card { color: var(--ba-text); }
+.ba-modal-overlay { background: rgba(8, 12, 22, 0.88); }
+.ba-modal { background: var(--ba-panel); }

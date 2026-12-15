@@ -9,10 +9,10 @@ export const ARENAS = [
     description: 'Klassiek arena-vechtchap met vier zuilen en twee turbo banen.',
     floor: './assets/arena-colosseum.jpg',
     obstacles: [
-      { x: 150, y: 150, r: 40 },
-      { x: 450, y: 150, r: 40 },
-      { x: 150, y: 450, r: 40 },
-      { x: 450, y: 450, r: 40 },
+      { x: 150, y: 150, r: 40, kind: 'cover' },
+      { x: 450, y: 150, r: 40, kind: 'destructible', hp: 70, maxHp: 70 },
+      { x: 150, y: 450, r: 40, kind: 'cover' },
+      { x: 450, y: 450, r: 40, kind: 'destructible', hp: 70, maxHp: 70 },
     ],
     terrains: [
       { kind: 'boost', shape: 'rect', x: 280, y: 100, w: 40, h: 400 },
@@ -28,6 +28,9 @@ export const ARENAS = [
     ],
     pickupSpawns: [
       { x: 300, y: 300 }, { x: 200, y: 400 }
+    ],
+    supplySpawns: [
+      { x: 300, y: 150 }, { x: 300, y: 450 }
     ]
   },
   {
@@ -36,10 +39,10 @@ export const ARENAS = [
     description: 'Gevaarlijke lavakern in het midden met hoekdekking en turbo strips.',
     floor: './assets/arena-lava.jpg',
     obstacles: [
-      { x: 80, y: 80, r: 35 },
-      { x: 520, y: 80, r: 35 },
-      { x: 80, y: 520, r: 35 },
-      { x: 520, y: 520, r: 35 },
+      { x: 80, y: 80, r: 35, kind: 'cover' },
+      { x: 520, y: 80, r: 35, kind: 'destructible', hp: 70, maxHp: 70 },
+      { x: 80, y: 520, r: 35, kind: 'cover' },
+      { x: 520, y: 520, r: 35, kind: 'destructible', hp: 70, maxHp: 70 },
     ],
     terrains: [
       { kind: 'lava', shape: 'circle', x: 300, y: 300, r: 92, dps: 20 },
@@ -58,6 +61,9 @@ export const ARENAS = [
     ],
     pickupSpawns: [
       { x: 300, y: 150 }, { x: 300, y: 450 }
+    ],
+    supplySpawns: [
+      { x: 200, y: 80 }, { x: 400, y: 520 }
     ]
   },
   {
@@ -66,12 +72,12 @@ export const ARENAS = [
     description: 'Strakke gangen en nauwe doorgangen met twee energie pads.',
     floor: './assets/arena-neon.jpg',
     obstacles: [
-      { x: 120, y: 200, w: 80, h: 20 },
-      { x: 400, y: 200, w: 80, h: 20 },
-      { x: 120, y: 380, w: 80, h: 20 },
-      { x: 400, y: 380, w: 80, h: 20 },
-      { x: 260, y: 120, w: 20, h: 80 },
-      { x: 260, y: 400, w: 20, h: 80 },
+      { x: 120, y: 200, w: 80, h: 20, kind: 'cover' },
+      { x: 400, y: 200, w: 80, h: 20, kind: 'cover' },
+      { x: 120, y: 380, w: 80, h: 20, kind: 'cover' },
+      { x: 400, y: 380, w: 80, h: 20, kind: 'cover' },
+      { x: 260, y: 120, w: 20, h: 80, kind: 'reflector' },
+      { x: 260, y: 400, w: 20, h: 80, kind: 'reflector' },
     ],
     terrains: [
       { kind: 'energy', shape: 'circle', x: 150, y: 300, r: 40, energyPerSec: 10 },
@@ -87,6 +93,9 @@ export const ARENAS = [
     ],
     pickupSpawns: [
       { x: 300, y: 250 }, { x: 300, y: 350 }
+    ],
+    supplySpawns: [
+      { x: 450, y: 100 }, { x: 150, y: 500 }
     ]
   },
   {
@@ -95,8 +104,8 @@ export const ARENAS = [
     description: 'Centraal oplaadpunt met energie-herstelzone en glibberende ijsbanen.',
     floor: './assets/arena-dome.jpg',
     obstacles: [
-      { x: 100, y: 250, w: 30, h: 100 },
-      { x: 470, y: 250, w: 30, h: 100 },
+      { x: 100, y: 250, w: 30, h: 100, kind: 'reflector' },
+      { x: 470, y: 250, w: 30, h: 100, kind: 'reflector' },
     ],
     terrains: [
       { kind: 'energy', shape: 'circle', x: 300, y: 300, r: 96, energyPerSec: 24, healPerSec: 4 },
@@ -115,6 +124,9 @@ export const ARENAS = [
     ],
     pickupSpawns: [
       { x: 300, y: 150 }, { x: 300, y: 450 }
+    ],
+    supplySpawns: [
+      { x: 200, y: 80 }, { x: 400, y: 520 }
     ]
   },
   {
@@ -123,10 +135,10 @@ export const ARENAS = [
     description: 'Gladde ijsvlaktes met rotsblokken als dekking en een centrale turbo brug.',
     floor: './assets/arena-ice.jpg',
     obstacles: [
-      { x: 150, y: 150, r: 30 },
-      { x: 450, y: 150, r: 30 },
-      { x: 150, y: 450, r: 30 },
-      { x: 450, y: 450, r: 30 },
+      { x: 150, y: 150, r: 30, kind: 'cover' },
+      { x: 450, y: 150, r: 30, kind: 'destructible', hp: 70, maxHp: 70 },
+      { x: 150, y: 450, r: 30, kind: 'cover' },
+      { x: 450, y: 450, r: 30, kind: 'destructible', hp: 70, maxHp: 70 },
     ],
     terrains: [
       { kind: 'ice', shape: 'rect', x: 50, y: 50, w: 200, h: 500 },
@@ -143,6 +155,9 @@ export const ARENAS = [
     ],
     pickupSpawns: [
       { x: 200, y: 300 }, { x: 400, y: 300 }
+    ],
+    supplySpawns: [
+      { x: 300, y: 200 }, { x: 300, y: 400 }
     ]
   },
   {
@@ -151,10 +166,10 @@ export const ARENAS = [
     description: 'Dikke modderplassen vertragen je, maar staal blokken bieden solide dekking.',
     floor: './assets/arena-swamp.jpg',
     obstacles: [
-      { x: 100, y: 100, w: 40, h: 40 },
-      { x: 460, y: 100, w: 40, h: 40 },
-      { x: 100, y: 460, w: 40, h: 40 },
-      { x: 460, y: 460, w: 40, h: 40 },
+      { x: 100, y: 100, w: 40, h: 40, kind: 'cover' },
+      { x: 460, y: 100, w: 40, h: 40, kind: 'destructible', hp: 70, maxHp: 70 },
+      { x: 100, y: 460, w: 40, h: 40, kind: 'cover' },
+      { x: 460, y: 460, w: 40, h: 40, kind: 'destructible', hp: 70, maxHp: 70 },
     ],
     terrains: [
       { kind: 'mud', shape: 'circle', x: 200, y: 200, r: 60, speedMult: 0.5 },
@@ -172,12 +187,45 @@ export const ARENAS = [
     ],
     pickupSpawns: [
       { x: 200, y: 400 }, { x: 400, y: 400 }
+    ],
+    supplySpawns: [
+      { x: 300, y: 80 }, { x: 300, y: 520 }
     ]
   }
 ];
 
 export function getArena(id) {
   return ARENAS.find((a) => a.id === id) || null;
+}
+
+export function cloneArenaObstacles(arena) {
+  if (!arena || !Array.isArray(arena.obstacles)) return [];
+  
+  return arena.obstacles.map(obs => {
+    const cloned = { ...obs };
+    
+    // Ensure kind is set, default to 'cover'
+    if (!cloned.kind) {
+      cloned.kind = 'cover';
+    }
+    
+    // For destructible obstacles, ensure hp and maxHp are set
+    if (cloned.kind === 'destructible') {
+      if (typeof cloned.hp !== 'number') {
+        cloned.hp = 70;
+      }
+      if (typeof cloned.maxHp !== 'number') {
+        cloned.maxHp = 70;
+      }
+    }
+    
+    // Initialize destroyed flag for destructible obstacles
+    if (cloned.kind === 'destructible' && typeof cloned.destroyed !== 'boolean') {
+      cloned.destroyed = false;
+    }
+    
+    return cloned;
+  });
 }
 
 export function getTerrainEffectsAt(arena, x, y) {

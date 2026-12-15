@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ARENAS, getArena, ARENA_SIZE, getTerrainEffectsAt } from './arenas.js';
+import { ARENAS, getArena, ARENA_SIZE, getTerrainEffectsAt, cloneArenaObstacles } from './arenas.js';
 
 describe('arenas.js', () => {
   describe('ARENA_SIZE', () => {
@@ -309,6 +309,227 @@ describe('arenas.js', () => {
         const filename = path.basename(arena.floor);
         const filePath = path.join(assetDir, filename);
         assert.ok(fs.existsSync(filePath), `Arena floor asset missing: ${filePath}`);
+      });
+    });
+  });
+
+  describe('obstacle kinds', () => {
+    it('all obstacles should have a valid kind', () => {
+      const validKinds = ['cover', 'destructible', 'reflector'];
+      ARENAS.forEach((arena) => {
+        arena.obstacles.forEach((obs) => {
+          assert.ok(obs.kind, `Obstacle at ${obs.x},${obs.y} missing kind`);
+          assert.ok(validKinds.includes(obs.kind), `Obstacle at ${obs.x},${obs.y} has invalid kind: ${obs.kind}`);
+        });
+      });
+    });
+
+    it('destructible obstacles should have hp and maxHp', () => {
+      ARENAS.forEach((arena) => {
+        arena.obstacles.forEach((obs) => {
+          if (obs.kind === 'destructible') {
+            assert.equal(typeof obs.hp, 'number', `Destructible obstacle at ${obs.x},${obs.y} missing hp`);
+            assert.equal(typeof obs.maxHp, 'number', `Destructible obstacle at ${obs.x},${obs.y} missing maxHp`);
+            assert.ok(obs.hp > 0, `Destructible obstacle at ${obs.x},${obs.y} has invalid hp: ${obs.hp}`);
+            assert.ok(obs.maxHp > 0, `Destructible obstacle at ${obs.x},${obs.y} has invalid maxHp: ${obs.maxHp}`);
+            assert.equal(obs.hp, obs.maxHp, `Destructible obstacle at ${obs.x},${obs.y} hp should equal maxHp`);
+          }
+        });
+      });
+    });
+
+    it('each arena should have at least one destructible or reflector', () => {
+      ARENAS.forEach((arena) => {
+        const hasTactical = arena.obstacles.some(obs => obs.kind === 'destructible' || obs.kind === 'reflector');
+        assert.ok(hasTactical, `Arena ${arena.id} should have at least one destructible or reflector obstacle`);
+      });
+    });
+
+    it('colosseum should have 2 cover and 2 destructible', () => {
+      const colosseum = getArena('colosseum');
+      const covers = colosseum.obstacles.filter(obs => obs.kind === 'cover');
+      const destructibles = colosseum.obstacles.filter(obs => obs.kind === 'destructible');
+      assert.equal(covers.length, 2);
+      assert.equal(destructibles.length, 2);
+    });
+
+    it('lava should have 2 cover and 2 destructible', () => {
+      const lava = getArena('lava');
+      const covers = lava.obstacles.filter(obs => obs.kind === 'cover');
+      const destructibles = lava.obstacles.filter(obs => obs.kind === 'destructible');
+      assert.equal(covers.length, 2);
+      assert.equal(destructibles.length, 2);
+    });
+
+    it('neon should have 4 cover and 2 reflector', () => {
+      const neon = getArena('neon');
+      const covers = neon.obstacles.filter(obs => obs.kind === 'cover');
+      const reflectors = neon.obstacles.filter(obs => obs.kind === 'reflector');
+      assert.equal(covers.length, 4);
+      assert.equal(reflectors.length, 2);
+    });
+
+    it('dome should have 2 reflector', () => {
+      const dome = getArena('dome');
+      const reflectors = dome.obstacles.filter(obs => obs.kind === 'reflector');
+      assert.equal(reflectors.length, 2);
+    });
+
+    it('ice should have 2 cover and 2 destructible', () => {
+      const ice = getArena('ice');
+      const covers = ice.obstacles.filter(obs => obs.kind === 'cover');
+      const destructibles = ice.obstacles.filter(obs => obs.kind === 'destructible');
+      assert.equal(covers.length, 2);
+      assert.equal(destructibles.length, 2);
+    });
+
+    it('swamp should have 2 cover and 2 destructible', () => {
+      const swamp = getArena('swamp');
+      const covers = swamp.obstacles.filter(obs => obs.kind === 'cover');
+      const destructibles = swamp.obstacles.filter(obs => obs.kind === 'destructible');
+      assert.equal(covers.length, 2);
+      assert.equal(destructibles.length, 2);
+    });
+  });
+
+  describe('supplySpawns', () => {
+    it('all arenas should have 2-3 supply spawns', () => {
+      ARENAS.forEach((arena) => {
+        assert.ok(Array.isArray(arena.supplySpawns), `Arena ${arena.id} missing supplySpawns`);
+        assert.ok(arena.supplySpawns.length >= 2 && arena.supplySpawns.length <= 3, 
+          `Arena ${arena.id} has ${arena.supplySpawns.length} supply spawns (should be 2-3)`);
+      });
+    });
+
+    it('supply spawns should have valid coordinates', () => {
+      ARENAS.forEach((arena) => {
+        arena.supplySpawns.forEach((ss, idx) => {
+          assert.equal(typeof ss.x, 'number', `Arena ${arena.id} supply spawn ${idx} missing x`);
+          assert.equal(typeof ss.y, 'number', `Arena ${arena.id} supply spawn ${idx} missing y`);
+          assert.ok(ss.x >= 0 && ss.x <= ARENA_SIZE, `Arena ${arena.id} supply spawn ${idx} x out of bounds: ${ss.x}`);
+          assert.ok(ss.y >= 0 && ss.y <= ARENA_SIZE, `Arena ${arena.id} supply spawn ${idx} y out of bounds: ${ss.y}`);
+        });
+      });
+    });
+
+    it('supply spawns should be clear of obstacles', () => {
+      ARENAS.forEach((arena) => {
+        arena.supplySpawns.forEach((ss) => {
+          arena.obstacles.forEach((obs) => {
+            if (obs.r !== undefined) {
+              // Circular obstacle
+              const dist = Math.hypot(ss.x - obs.x, ss.y - obs.y);
+              assert.ok(dist > obs.r, 
+                `Supply spawn ${ss.x},${ss.y} in arena ${arena.id} overlaps circular obstacle at ${obs.x},${obs.y}`);
+            } else {
+              // Rectangular obstacle
+              const inX = ss.x >= obs.x && ss.x <= obs.x + obs.w;
+              const inY = ss.y >= obs.y && ss.y <= obs.y + obs.h;
+              assert.ok(!(inX && inY), 
+                `Supply spawn ${ss.x},${ss.y} in arena ${arena.id} overlaps rectangular obstacle at ${obs.x},${obs.y}`);
+            }
+          });
+        });
+      });
+    });
+
+    it('supply spawns should be clear of lava hazards', () => {
+      ARENAS.forEach((arena) => {
+        arena.supplySpawns.forEach((ss) => {
+          arena.hazards.forEach((hazard) => {
+            if (hazard.kind === 'lava') {
+              const dist = Math.hypot(ss.x - hazard.x, ss.y - hazard.y);
+              assert.ok(dist > hazard.r, 
+                `Supply spawn ${ss.x},${ss.y} in arena ${arena.id} overlaps lava hazard at ${hazard.x},${hazard.y}`);
+            }
+          });
+        });
+      });
+    });
+
+    it('supply spawns should be clear of all hazards', () => {
+      ARENAS.forEach((arena) => {
+        arena.supplySpawns.forEach((ss) => {
+          arena.hazards.forEach((hazard) => {
+            const dist = Math.hypot(ss.x - hazard.x, ss.y - hazard.y);
+            assert.ok(dist > hazard.r, 
+              `Supply spawn ${ss.x},${ss.y} in arena ${arena.id} overlaps hazard at ${hazard.x},${hazard.y}`);
+          });
+        });
+      });
+    });
+  });
+
+  describe('cloneArenaObstacles', () => {
+    it('should return empty array for null/undefined input', () => {
+      assert.deepEqual(cloneArenaObstacles(null), []);
+      assert.deepEqual(cloneArenaObstacles(undefined), []);
+      assert.deepEqual(cloneArenaObstacles({}), []);
+    });
+
+    it('should clone obstacles with default kind cover', () => {
+      const arena = {
+        obstacles: [
+          { x: 100, y: 100, r: 30 },
+          { x: 200, y: 200, w: 50, h: 50 },
+        ]
+      };
+      const cloned = cloneArenaObstacles(arena);
+      assert.equal(cloned.length, 2);
+      assert.equal(cloned[0].kind, 'cover');
+      assert.equal(cloned[1].kind, 'cover');
+    });
+
+    it('should preserve existing kind', () => {
+      const arena = {
+        obstacles: [
+          { x: 100, y: 100, r: 30, kind: 'reflector' },
+          { x: 200, y: 200, w: 50, h: 50, kind: 'destructible', hp: 70, maxHp: 70 },
+        ]
+      };
+      const cloned = cloneArenaObstacles(arena);
+      assert.equal(cloned[0].kind, 'reflector');
+      assert.equal(cloned[1].kind, 'destructible');
+      assert.equal(cloned[1].hp, 70);
+      assert.equal(cloned[1].maxHp, 70);
+    });
+
+    it('should set destroyed flag for destructible obstacles', () => {
+      const arena = {
+        obstacles: [
+          { x: 100, y: 100, r: 30, kind: 'destructible', hp: 70, maxHp: 70 },
+        ]
+      };
+      const cloned = cloneArenaObstacles(arena);
+      assert.equal(cloned[0].kind, 'destructible');
+      assert.equal(cloned[0].destroyed, false);
+    });
+
+    it('should create deep copies', () => {
+      const arena = {
+        obstacles: [
+          { x: 100, y: 100, r: 30, kind: 'cover' },
+        ]
+      };
+      const cloned = cloneArenaObstacles(arena);
+      assert.notEqual(cloned[0], arena.obstacles[0]);
+      assert.deepEqual(cloned[0], { ...arena.obstacles[0], kind: 'cover' });
+    });
+
+    it('should work with all real arenas', () => {
+      ARENAS.forEach((arena) => {
+        const cloned = cloneArenaObstacles(arena);
+        assert.equal(cloned.length, arena.obstacles.length);
+        
+        cloned.forEach((obs, idx) => {
+          assert.ok(obs.kind, `Cloned obstacle ${idx} in arena ${arena.id} missing kind`);
+          
+          if (obs.kind === 'destructible') {
+            assert.equal(typeof obs.hp, 'number');
+            assert.equal(typeof obs.maxHp, 'number');
+            assert.equal(obs.destroyed, false);
+          }
+        });
       });
     });
   });

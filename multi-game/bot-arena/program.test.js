@@ -30,13 +30,14 @@ const SIM_NO_PICKUPS = { pickups: [], projectiles: [] };
 // ── CONDITIONS array ──────────────────────────────────────────────
 
 describe("CONDITIONS", () => {
-  it("contains all 15 condition IDs", () => {
-    assert.equal(CONDITIONS.length, 15);
+  it("contains all 21 condition IDs", () => {
+    assert.equal(CONDITIONS.length, 21);
     const expected = [
       "always", "enemy_close", "enemy_far", "enemy_in_range",
       "self_low_hp", "enemy_low_hp", "module_ready", "in_hazard",
       "near_wall", "cover_available", "terrain_slow", "incoming_fire",
-      "enemy_shield_up", "shield_broken", "pickup_nearby"
+      "enemy_shield_up", "shield_broken", "pickup_nearby",
+      "ammo_empty", "low_ammo", "low_battery", "supply_nearby", "upgrade_nearby", "behind_cover"
     ];
     for (const id of expected) {
       assert.ok(CONDITIONS.includes(id), `missing condition: ${id}`);
@@ -57,12 +58,13 @@ describe("CONDITIONS", () => {
 // ── ACTIONS array ─────────────────────────────────────────────────
 
 describe("ACTIONS", () => {
-  it("contains all 12 action IDs", () => {
-    assert.equal(ACTIONS.length, 12);
+  it("contains all 17 action IDs", () => {
+    assert.equal(ACTIONS.length, 17);
     const expected = [
       "attack", "rush", "kite", "strafe", "take_cover",
       "use_module", "evade_hazard",
-      "roam_attack", "patrol", "dodge_dash", "grab_pickup", "drop_mine"
+      "roam_attack", "patrol", "dodge_dash", "grab_pickup", "drop_mine",
+      "seek_ammo", "seek_battery", "seek_upgrade", "peek_cover", "ram_melee"
     ];
     for (const id of expected) {
       assert.ok(ACTIONS.includes(id), `missing action: ${id}`);
@@ -155,7 +157,8 @@ describe("ACTION_META", () => {
 
   it("non-gated actions have null requiresActuator", () => {
     const ungated = ["attack", "rush", "kite", "strafe", "take_cover", 
-      "use_module", "evade_hazard", "roam_attack", "patrol", "grab_pickup"];
+      "use_module", "evade_hazard", "roam_attack", "patrol", "grab_pickup",
+      "seek_ammo", "seek_battery", "seek_upgrade", "peek_cover", "ram_melee"];
     for (const id of ungated) {
       assert.equal(ACTION_META[id].requiresActuator, null, `${id} should not require actuator`);
     }
@@ -165,13 +168,13 @@ describe("ACTION_META", () => {
 // ── PROGRAM_PRESETS ───────────────────────────────────────────────
 
 describe("PROGRAM_PRESETS", () => {
-  it("has exactly 6 presets", () => {
-    assert.equal(PROGRAM_PRESETS.length, 6);
+  it("has exactly 8 presets", () => {
+    assert.equal(PROGRAM_PRESETS.length, 8);
   });
 
   it("contains all expected preset names", () => {
     const names = PROGRAM_PRESETS.map(p => p.name);
-    const expected = ["Sniper Kite", "Berserker Ram", "Fort Tank", "Allround", "Mijnen-Valstrik", "Power-up Jager"];
+    const expected = ["Sniper Kite", "Berserker Ram", "Fort Tank", "Allround", "Mijnen-Valstrik", "Power-up Jager", "Voorraad-Jager", "Dekking-Schutter"];
     for (const n of expected) {
       assert.ok(names.includes(n), `missing preset: ${n}`);
     }
