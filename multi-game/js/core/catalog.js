@@ -81,6 +81,51 @@ export const GAMES = [
       roomReady: true,
     },
   },
+  {
+    id: "vier-op-een-rij",
+    title: "Vier op een Rij",
+    path: "vier-op-een-rij/",
+    image: "assets/games/vier-op-een-rij.svg",
+    minPlayers: 2,
+    maxPlayers: 2,
+    blurb: "7×6 zwaartekracht-duel tegen Slimme Bot, hotseat of via een room.",
+    tags: ["tactisch", "2 spelers"],
+    embedded: {
+      entry: "embedded.js",
+      syncProfile: "event-log",
+      roomReady: true,
+    },
+  },
+  {
+    id: "kamertje-verhuren",
+    title: "Kamertje Verhuren",
+    path: "kamertje-verhuren/",
+    image: "assets/games/kamertje-verhuren.svg",
+    minPlayers: 2,
+    maxPlayers: 4,
+    blurb: "Dots & Boxes met combo-kettingen — tegen Slimme Bot, hotseat of room.",
+    tags: ["bordspel", "combo"],
+    embedded: {
+      entry: "embedded.js",
+      syncProfile: "event-log",
+      roomReady: true,
+    },
+  },
+  {
+    id: "memory-duel",
+    title: "Memory Duel",
+    path: "memory-duel/",
+    image: "assets/games/memory-duel.svg",
+    minPlayers: 2,
+    maxPlayers: 4,
+    blurb: "3D-kaarten met streak-bonussen — solo, hotseat of multiplayer in room.",
+    tags: ["geheugen", "snel"],
+    embedded: {
+      entry: "embedded.js",
+      syncProfile: "event-log",
+      roomReady: true,
+    },
+  },
 ];
 
 /**

@@ -1,0 +1,420 @@
+/**
+ * game.css — Mobile-first dark-navy D-Game aesthetic for Vier op een Rij.
+ */
+
+/* ===== Base Layout ===== */
+.vier-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.mode-pill {
+  min-height: 40px;
+  padding: 0.45rem 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mode-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.cell.last-move::after,
+.cell.last-move {
+  animation: discDrop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vier-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 0.5rem;
+  gap: 0.75rem;
+  max-width: 430px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* ===== Header ===== */
+.vier-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.vier-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+  flex: 1;
+}
+
+.vier-rules-toggle,
+.vier-mute-toggle {
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s;
+}
+
+.vier-rules-toggle:hover,
+.vier-mute-toggle:hover {
+  background: var(--line);
+}
+
+/* ===== Scoreboard ===== */
+.vier-scoreboard {
+  display: flex;
+  justify-content: space-around;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--bg-panel);
+  border-radius: 12px;
+}
+
+.score-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.score-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.score-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.score-p1 .score-value { color: #6eb5ff; }
+.score-p2 .score-value { color: #f0b45a; }
+
+/* ===== Turn Banner ===== */
+.vier-turn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  background: var(--bg-panel);
+  border-radius: 12px;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.turn-text {
+  font-weight: 600;
+}
+
+.turn-timer {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* ===== Board Container ===== */
+.vier-board-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 7 / 6;
+  background: #1e2538;
+  border-radius: 16px;
+  padding: 0.5rem;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.vier-board {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 0.35rem;
+  width: 100%;
+  height: 100%;
+}
+
+.cell {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #2a3247;
+  position: relative;
+  transition: background 0.2s, transform 0.15s;
+}
+
+/* Disc states */
+.cell.disc-1 {
+  background: radial-gradient(circle at 35% 35%, #8fc9ff, #6eb5ff 40%, #4a8fd9 100%);
+  box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.3), 0 0 8px rgba(110, 181, 255, 0.4);
+}
+
+.cell.disc-2 {
+  background: radial-gradient(circle at 35% 35%, #ffd699, #f0b45a 40%, #d99a3a 100%);
+  box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.3), 0 0 8px rgba(240, 180, 90, 0.4);
+}
+
+/* Winning pulse animation */
+.cell.win {
+  animation: winPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes winPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.3), 0 0 8px rgba(255, 255, 255, 0.3);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.3), 0 0 16px rgba(255, 255, 255, 0.6);
+  }
+}
+
+/* Drop animation */
+@keyframes discDrop {
+  0% {
+    transform: translateY(-120%);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(8%);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-4%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.cell.disc-1.new-drop,
+.cell.disc-2.new-drop {
+  animation: discDrop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* ===== Column Tap Zones ===== */
+.vier-column-zones {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.35rem;
+  padding: 0.5rem;
+  pointer-events: none;
+}
+
+.column-zone {
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  min-width: 0;
+  width: 100%;
+  min-height: 48px;
+  transition: background 0.15s;
+}
+
+.column-zone:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
+
+.column-zone:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ===== Controls ===== */
+.vier-controls {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.btn {
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent);
+  color: white;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.btn:hover {
+  background: #2d7a5a;
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+/* ===== Rules Sheet ===== */
+.vier-rules-sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--bg-panel);
+  border-radius: 20px 20px 0 0;
+  padding: 1.5rem;
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  z-index: 100;
+}
+
+.vier-rules-sheet.is-open {
+  transform: translateY(0);
+}
+
+.vier-rules-sheet h2 {
+  margin: 0 0 0.75rem 0;
+  font-size: 1.1rem;
+  color: var(--text);
+}
+
+.vier-rules-sheet p {
+  margin: 0 0 1rem 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.btn-close-rules {
+  width: 100%;
+  background: var(--line);
+}
+
+.btn-close-rules:hover {
+  background: #4d5670;
+}
+
+/* ===== Mobile Optimizations ===== */
+@media (max-width: 360px) {
+  .vier-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.mode-pill {
+  min-height: 40px;
+  padding: 0.45rem 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mode-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.cell.last-move::after,
+.cell.last-move {
+  animation: discDrop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vier-app {
+    padding: 0.35rem;
+    gap: 0.5rem;
+  }
+
+  .vier-title {
+    font-size: 1.1rem;
+  }
+
+  .vier-board-container {
+    padding: 0.35rem;
+  }
+
+  .vier-board {
+    gap: 0.25rem;
+  }
+
+  .score-value {
+    font-size: 1.25rem;
+  }
+}
+
+/* ===== Embedded Mode ===== */
+.dgame-embedded .vier-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.mode-pill {
+  min-height: 40px;
+  padding: 0.45rem 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mode-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.cell.last-move::after,
+.cell.last-move {
+  animation: discDrop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vier-app {
+  padding: 0.25rem;
+}
+
+.dgame-spectator .column-zone {
+  pointer-events: none;
+  cursor: default;
+}
