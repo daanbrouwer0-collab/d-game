@@ -1184,3 +1184,64 @@
 .ba-part-card { color: var(--ba-text); }
 .ba-modal-overlay { background: rgba(8, 12, 22, 0.88); }
 .ba-modal { background: var(--ba-panel); }
+
+/* ─── Bot Arena 4.0 — Sight HUD & Mobility Upgrades ───────────────────── */
+
+/* Sight / search status pill in battle HUD */
+.ba-hud-sight {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 99px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  margin-top: 0.3rem;
+  transition: background 0.2s, color 0.2s;
+}
+
+.ba-hud-sight.is-locked {
+  background: rgba(61, 154, 122, 0.2);
+  color: var(--ba-accent);
+}
+
+.ba-hud-sight.is-searching {
+  background: rgba(240, 180, 90, 0.2);
+  color: var(--ba-o);
+}
+
+/* Drivetrain capability badges */
+.ba-cap-badges {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+}
+
+.ba-badge-cap {
+  background: rgba(110, 181, 255, 0.15);
+  color: var(--ba-x);
+  font-size: 0.6rem;
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+}
+
+/* Mobility upgrade cards */
+.ba-mobility-card {
+  position: relative;
+}
+
+.ba-mobility-card.is-selected {
+  border-color: var(--ba-accent);
+  box-shadow: 0 0 0 1px var(--ba-accent);
+}
+
+.ba-mobility-status {
+  font-size: 0.62rem;
+  color: var(--ba-muted);
+  margin-top: 0.25rem;
+}
+
+/* Mobility pill in Code tab */
+.ba-pill-mobility {
+  background: rgba(110, 181, 255, 0.15);
+  color: var(--ba-x);
+}
