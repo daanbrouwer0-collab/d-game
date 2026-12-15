@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { ARENAS, getArena, ARENA_SIZE, getTerrainEffectsAt, cloneArenaObstacles } from './arenas.js';
 
@@ -304,7 +305,8 @@ describe('arenas.js', () => {
 
   describe('asset files exist', () => {
     it('all 6 arena floor assets should exist on disk', () => {
-      const assetDir = path.join(process.cwd(), 'multi-game', 'bot-arena', 'assets');
+      const thisFile = fileURLToPath(import.meta.url);
+      const assetDir = path.join(path.dirname(thisFile), 'assets');
       ARENAS.forEach((arena) => {
         const filename = path.basename(arena.floor);
         const filePath = path.join(assetDir, filename);

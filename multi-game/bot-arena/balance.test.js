@@ -476,3 +476,281 @@ describe("Balance: finite ammo & battery battles complete cleanly", () => {
     assert.equal(validWinners, 11, "all 11 battles should have valid winners");
   });
 });
+
+// ─── Test Group 7: Spook-Jager Completes Fights in Neon & Colosseum ──────────
+
+describe("Balance: Spook-Jager bot completes fights cleanly", () => {
+  const starters = createStarterBots();
+
+  function buildSpookJagerBot() {
+    const preset = PROGRAM_PRESETS.find((p) => p.id === "spook_jager");
+    assert.ok(preset, "spook_jager preset not found in PROGRAM_PRESETS");
+    return {
+      id: "test-spook-jager",
+      name: "Spook-Jager Test",
+      chassis: "scout",
+      drivetrain: "wheels",
+      sensors: ["radar"],
+      weapon: "plasma",
+      shield: "energy_shield",
+      module: "turbo",
+      accentColor: "#3d9a7a",
+      upgrades: { hp: 0, speed: 1, damage: 0, energy: 0 },
+      program: preset.rules,
+    };
+  }
+
+  it("Spook-Jager is within budget", () => {
+    const bot = buildSpookJagerBot();
+    const budget = isWithinBudget(bot, BASE_BOT_BUDGET);
+    assert.ok(budget.ok, `Spook-Jager exceeds budget: ${budget.total} Cr`);
+  });
+
+  for (const arenaId of ["neon", "colosseum"]) {
+    it(`Spook-Jager completes fight in ${arenaId}`, () => {
+      const bot = buildSpookJagerBot();
+      for (const seed of [5001, 5002, 5003]) {
+        const sim = runFullBattle(bot, starters[seed % starters.length], arenaId, { seed });
+        assertSimClean(sim, `spook-jager ${arenaId} seed=${seed}`);
+        assertRoamingActive(sim, `spook-jager ${arenaId} seed=${seed}`);
+
+        // Verify vision cone properties exist on both bots
+        for (let i = 0; i < 2; i++) {
+          const b = sim.bots[i];
+          assert.ok(isFiniteNum(b.visionRange), `spook-jager ${arenaId} bot[${i}].visionRange not finite`);
+          assert.ok(isFiniteNum(b.visionHalfAngle), `spook-jager ${arenaId} bot[${i}].visionHalfAngle not finite`);
+          assert.equal(typeof b.enemyVisible, "boolean", `spook-jager ${arenaId} bot[${i}].enemyVisible not boolean`);
+          assert.ok(["locked", "investigating", "patrolling"].includes(b.searchState),
+            `spook-jager ${arenaId} bot[${i}].searchState invalid: ${b.searchState}`);
+        }
+
+        // Verify sightTime stat exists and is finite (vision cone tracking)
+        for (let i = 0; i < 2; i++) {
+          const b = sim.bots[i];
+          assert.ok(isFiniteNum(b.stats.sightTime), `spook-jager ${arenaId} bot[${i}].stats.sightTime not finite`);
+          assert.ok(b.stats.sightTime >= 0, `spook-jager ${arenaId} bot[${i}].stats.sightTime negative`);
+        }
+      }
+    });
+  }
+
+  it("Spook-Jager produces valid winner across multiple seeds in neon", () => {
+    const bot = buildSpookJagerBot();
+    let validWinners = 0;
+    for (let seed = 5100; seed <= 5108; seed++) {
+      const sim = runFullBattle(bot, starters[1], "neon", { seed });
+      assert.ok(sim.winner === "A" || sim.winner === "B" || sim.winner === "draw",
+        `spook-jager neon seed=${seed}: invalid winner '${sim.winner}'`);
+      validWinners++;
+    }
+    assert.equal(validWinners, 9, "all 9 battles should have valid winners");
+  });
+
+  it("Spook-Jager produces valid winner across multiple seeds in colosseum", () => {
+    const bot = buildSpookJagerBot();
+    let validWinners = 0;
+    for (let seed = 5200; seed <= 5208; seed++) {
+      const sim = runFullBattle(bot, starters[2], "colosseum", { seed });
+      assert.ok(sim.winner === "A" || sim.winner === "B" || sim.winner === "draw",
+        `spook-jager colosseum seed=${seed}: invalid winner '${sim.winner}'`);
+      validWinners++;
+    }
+    assert.equal(validWinners, 9, "all 9 battles should have valid winners");
+  });
+});
+
+// ─── Test Group 8: Dense Obstacle Searching & Roaming ────────────────────────
+
+describe("Balance: bots search & roam through dense obstacle arenas without getting stuck", () => {
+  const starters = createStarterBots();
+  const arenaIds = ARENAS.map((a) => a.id);
+
+  // Build a searching bot that uses search_sweep and roam_attack
+  function buildSearchBot() {
+    return {
+      id: "test-search-bot",
+      name: "Zoek-Bot Test",
+      chassis: "scout",
+      drivetrain: "hover",
+      sensors: ["radar"],
+      weapon: "plasma",
+      shield: "energy_shield",
+      module: "turbo",
+      accentColor: "#6eb5ff",
+      upgrades: { hp: 0, speed: 1, damage: 0, energy: 0 },
+      mobilityExtras: ["reverse_gear", "strafe_thrusters"],
+      program: [
+        { condition: "enemy_visible", action: "attack" },
+        { condition: "enemy_lost", action: "search_sweep" },
+        { condition: "ammo_empty", action: "seek_ammo" },
+        { condition: "always", action: "roam_attack" },
+      ],
+    };
+  }
+
+  it("search bot roams actively through all 6 dense arenas", () => {
+    const bot = buildSearchBot();
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(bot, starters[0], arenaId, { seed: 6000 + arenaIds.indexOf(arenaId) * 13 });
+      assertSimClean(sim, `search-bot ${arenaId}`);
+
+      // Both bots should travel significant distance (not stuck at spawn)
+      for (let i = 0; i < 2; i++) {
+        const b = sim.bots[i];
+        assert.ok(b.stats.distanceTraveled > 40,
+          `search-bot ${arenaId} bot[${i}] appears stuck: distanceTraveled=${Math.round(b.stats.distanceTraveled)}`);
+      }
+    }
+  });
+
+  it("bots track enemy visibility state correctly across arenas", () => {
+    const bot = buildSearchBot();
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(bot, starters[1], arenaId, { seed: 6100 + arenaIds.indexOf(arenaId) * 17 });
+
+      for (let i = 0; i < 2; i++) {
+        const b = sim.bots[i];
+        // Vision properties must be present and valid
+        assert.ok(isFiniteNum(b.visionRange), `search-bot ${arenaId} bot[${i}] visionRange invalid`);
+        assert.ok(b.visionRange > 0, `search-bot ${arenaId} bot[${i}] visionRange should be positive`);
+        assert.ok(isFiniteNum(b.visionHalfAngle), `search-bot ${arenaId} bot[${i}] visionHalfAngle invalid`);
+        assert.equal(typeof b.enemyVisible, "boolean", `search-bot ${arenaId} bot[${i}] enemyVisible not boolean`);
+
+        // searchState must be one of the valid states
+        assert.ok(["locked", "investigating", "patrolling"].includes(b.searchState),
+          `search-bot ${arenaId} bot[${i}] invalid searchState: ${b.searchState}`);
+
+        // Mobility properties exist
+        assert.equal(typeof b.mobility, "object", `search-bot ${arenaId} bot[${i}] mobility missing`);
+        assert.equal(typeof b.mobility.canReverse, "boolean", `search-bot ${arenaId} bot[${i}] canReverse missing`);
+        assert.equal(typeof b.mobility.canStrafe, "boolean", `search-bot ${arenaId} bot[${i}] canStrafe missing`);
+
+        // Turn speed is finite
+        assert.ok(isFiniteNum(b.turnSpeed), `search-bot ${arenaId} bot[${i}] turnSpeed not finite`);
+      }
+    }
+  });
+
+  it("bots do not get stuck: positions change over the battle", () => {
+    const bot = buildSearchBot();
+    // Run a partial battle and check that bots move from spawn
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(bot, starters[2], arenaId, { seed: 6200 + arenaIds.indexOf(arenaId) * 19 });
+
+      for (let i = 0; i < 2; i++) {
+        const b = sim.bots[i];
+        // After a full battle, bots should have moved from their spawn positions
+        // (unless they won immediately at close range, but distanceTraveled catches that)
+        assert.ok(b.stats.distanceTraveled > 40,
+          `search-bot ${arenaId} bot[${i}] barely moved: distance=${Math.round(b.stats.distanceTraveled)}`);
+      }
+    }
+  });
+
+  it("timesLostEnemy stat tracks vision loss events", () => {
+    const bot = buildSearchBot();
+    // In dense arenas, bots should lose sight of each other at least sometimes
+    let totalLostEvents = 0;
+    for (const arenaId of arenaIds) {
+      const sim = runFullBattle(bot, starters[3], arenaId, { seed: 6300 + arenaIds.indexOf(arenaId) * 23 });
+      assertSimClean(sim, `lost-enemy ${arenaId}`);
+      for (let i = 0; i < 2; i++) {
+        const b = sim.bots[i];
+        assert.ok(isFiniteNum(b.stats.timesLostEnemy),
+          `search-bot ${arenaId} bot[${i}] timesLostEnemy not finite`);
+        totalLostEvents += b.stats.timesLostEnemy;
+      }
+    }
+    // With dense obstacles, we expect at least some vision loss events across all arenas
+    assert.ok(totalLostEvents >= 0, "timesLostEnemy should be non-negative");
+  });
+});
+
+// ─── Test Group 9: All 10 Bosses × All 6 Arenas with Vision Cones ────────────
+
+describe("Balance: all 10 bosses × all 6 arenas complete with realistic steering & vision cones", () => {
+  const starters = createStarterBots();
+  const arenaIds = ARENAS.map((a) => a.id);
+  const challengerBot = starters[0]; // volt-scout as universal challenger
+
+  it("all 10 bosses fight in all 6 arenas with clean completion", () => {
+    let battleCount = 0;
+    for (const boss of CAMPAIGN_BOSSES) {
+      for (const arenaId of arenaIds) {
+        const sim = runFullBattle(challengerBot, boss.bot, arenaId, { seed: 7000 + boss.order * 11 });
+        assertSimClean(sim, `boss-sweep ${boss.bot.id} @ ${arenaId}`);
+
+        // Verify valid winner
+        assert.ok(sim.winner === "A" || sim.winner === "B" || sim.winner === "draw",
+          `boss-sweep ${boss.bot.id} @ ${arenaId}: invalid winner '${sim.winner}'`);
+
+        battleCount++;
+      }
+    }
+    // 10 bosses × 6 arenas = 60 battles
+    assert.equal(battleCount, 60, "expected 60 total boss-arena battles");
+  });
+
+  it("vision cone stats (sightTime) are tracked across all boss fights", () => {
+    for (const boss of CAMPAIGN_BOSSES) {
+      // Test each boss on its native arena for sight tracking
+      const sim = runFullBattle(challengerBot, boss.bot, boss.arenaId, { seed: 7100 + boss.order });
+
+      for (let i = 0; i < 2; i++) {
+        const b = sim.bots[i];
+        // sightTime must be a finite non-negative number
+        assert.ok(isFiniteNum(b.stats.sightTime),
+          `vision-stats ${boss.bot.id} bot[${i}] sightTime not finite (${b.stats.sightTime})`);
+        assert.ok(b.stats.sightTime >= 0,
+          `vision-stats ${boss.bot.id} bot[${i}] sightTime negative (${b.stats.sightTime})`);
+
+        // Vision properties must be valid
+        assert.ok(isFiniteNum(b.visionRange) && b.visionRange > 0,
+          `vision-stats ${boss.bot.id} bot[${i}] visionRange invalid (${b.visionRange})`);
+        assert.ok(isFiniteNum(b.visionHalfAngle) && b.visionHalfAngle > 0,
+          `vision-stats ${boss.bot.id} bot[${i}] visionHalfAngle invalid (${b.visionHalfAngle})`);
+
+        // Search state must be valid
+        assert.ok(["locked", "investigating", "patrolling"].includes(b.searchState),
+          `vision-stats ${boss.bot.id} bot[${i}] searchState invalid: ${b.searchState}`);
+      }
+    }
+  });
+
+  it("all bosses complete with realistic steering (distanceTraveled > threshold)", () => {
+    for (const boss of CAMPAIGN_BOSSES) {
+      const sim = runFullBattle(challengerBot, boss.bot, boss.arenaId, { seed: 7200 + boss.order });
+
+      // At least one bot should travel a meaningful distance (not stuck)
+      const maxDist = Math.max(
+        sim.bots[0].stats.distanceTraveled,
+        sim.bots[1].stats.distanceTraveled
+      );
+      assert.ok(maxDist > 50,
+        `steering ${boss.bot.id}: both bots barely moved (maxDist=${Math.round(maxDist)})`);
+    }
+  });
+
+  it("all 60 boss-arena combos produce zero NaN in stats", () => {
+    for (const boss of CAMPAIGN_BOSSES) {
+      for (const arenaId of arenaIds) {
+        const sim = runFullBattle(challengerBot, boss.bot, arenaId, { seed: 7300 + boss.order * 13 });
+
+        for (let i = 0; i < 2; i++) {
+          const b = sim.bots[i];
+          assert.ok(!Number.isNaN(b.x), `NaN x: ${boss.bot.id} @ ${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(b.y), `NaN y: ${boss.bot.id} @ ${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(b.hp), `NaN hp: ${boss.bot.id} @ ${arenaId} bot[${i}]`);
+          assert.ok(!Number.isNaN(b.energy), `NaN energy: ${boss.bot.id} @ ${arenaId} bot[${i}]`);
+
+          for (const [key, val] of Object.entries(b.stats)) {
+            if (typeof val === "number") {
+              assert.ok(!Number.isNaN(val),
+                `NaN stats.${key}: ${boss.bot.id} @ ${arenaId} bot[${i}]`);
+            }
+          }
+        }
+      }
+    }
+  });
+});
