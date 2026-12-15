@@ -1,0 +1,297 @@
+/**
+ * game.css — Mobile-first Dots & Boxes styling for Kamertje Verhuren.
+ */
+
+.kamertje-app {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 0.85rem 0.85rem 4.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-height: 100dvh;
+}
+
+.kamertje-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kamertje-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.kamertje-header-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.kamertje-icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kamertje-rules-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.kamertje-rules-panel p {
+  margin: 0;
+}
+
+.kamertje-selectors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.kamertje-pill-row {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.k-pill {
+  flex: 1;
+  min-height: 38px;
+  padding: 0.35rem 0.3rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.kamertje-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kamertje-turn-banner {
+  flex: 1;
+  text-align: center;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 2px solid var(--line);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.kamertje-combo {
+  padding: 0.45rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(61, 154, 122, 0.22);
+  border: 1px solid var(--accent);
+  color: #8bf0cc;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.kamertje-score-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 0.45rem;
+}
+
+.k-score-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 2px solid transparent;
+  box-shadow: inset 3px 0 0 var(--p-color, var(--accent));
+}
+
+.k-score-pill.is-active {
+  border-color: var(--p-color, var(--accent));
+  background: #2b344b;
+}
+
+.k-score-name {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.k-score-val {
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.kamertje-board-wrap {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.9rem;
+  display: flex;
+  justify-content: center;
+}
+
+.kamertje-grid {
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  align-items: stretch;
+  justify-items: stretch;
+}
+
+.k-dot {
+  width: 12px;
+  height: 12px;
+  margin: auto;
+  border-radius: 50%;
+  background: #cbd5f5;
+  z-index: 2;
+}
+
+.k-edge {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-edge::before {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(154, 163, 184, 0.25);
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+/* Generous invisible touch hit area on mobile */
+.k-edge-h {
+  min-height: 14px;
+}
+
+.k-edge-h::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -12px;
+  bottom: -12px;
+}
+
+.k-edge-h::before {
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  height: 6px;
+  transform: translateY(-50%);
+}
+
+.k-edge-v {
+  min-width: 14px;
+}
+
+.k-edge-v::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  right: -12px;
+}
+
+.k-edge-v::before {
+  top: 2px;
+  bottom: 2px;
+  left: 50%;
+  width: 6px;
+  transform: translateX(-50%);
+}
+
+.k-edge:not(.is-claimed):hover::before,
+.k-edge:not(.is-claimed):active::before {
+  background: rgba(232, 236, 244, 0.65);
+}
+
+.k-edge.is-claimed {
+  cursor: default;
+}
+
+.k-edge.is-claimed::before {
+  background: var(--edge-color, var(--accent));
+}
+
+.k-edge.is-last::before {
+  box-shadow: 0 0 10px var(--edge-color, var(--accent));
+}
+
+.k-box {
+  margin: 4px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #121724;
+  background: rgba(255, 255, 255, 0.02);
+  transition: background 180ms ease;
+}
+
+.k-box.is-claimed {
+  background: var(--box-color, var(--accent));
+}
+
+.k-box.is-fresh {
+  animation: kBoxPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes kBoxPop {
+  0% { transform: scale(0.5); opacity: 0.4; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.kamertje-footer {
+  display: flex;
+}
+
+.kamertje-restart-btn {
+  width: 100%;
+  min-height: 46px;
+}
+
+.hidden {
+  display: none !important;
+}

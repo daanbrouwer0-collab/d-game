@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Vier op een Rij — D-Game</title>
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="./game.css">
+</head>
+<body>
+  <div id="app"></div>
+
+  <script type="module">
+    const params = new URLSearchParams(location.search);
+    if (params.get("embedded") === "1") {
+      import("./embedded.js");
+    } else {
+      import("./main.js");
+    }
+  </script>
+</body>
+</html>
