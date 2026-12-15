@@ -13,12 +13,15 @@ import {
   SHIELDS,
   MODULES,
   SENSORS,
+  MOBILITY_EXTRAS,
   getChassis,
   getDrivetrain,
   getWeapon,
   getShield,
   getModule,
   getSensor,
+  getMobilityExtra,
+  getBotMobility,
   calculateBotCost,
   isWithinBudget,
   autoFitBudget,
@@ -74,7 +77,7 @@ describe('CHASSIS costs', () => {
 });
 
 describe('DRIVETRAINS costs', () => {
-  const expectedCosts = { wheels: 8, treads: 14, jumpjets: 16, hover: 18 };
+  const expectedCosts = { wheels: 8, treads: 14, jumpjets: 16, hover: 22 };
 
   it('every drivetrain has a numeric cost', () => {
     for (const d of DRIVETRAINS) {
@@ -429,6 +432,197 @@ describe('Starter bots budget compliance', () => {
       const result = isWithinBudget(bot, BASE_BOT_BUDGET);
       assert.equal(result.ok, true, `Bot ${bot.id} over budget by ${result.overBy} Cr`);
     }
+  });
+});
+
+// ─── MOBILITY_EXTRAS ────────────────────────────────────────────────────────
+
+describe('MOBILITY_EXTRAS', () => {
+  it('has exactly 2 mobility extras', () => {
+    assert.equal(MOBILITY_EXTRAS.length, 2);
+  });
+
+  it('contains reverse_gear and strafe_thrusters with correct properties', () => {
+    const rg = getMobilityExtra('reverse_gear');
+    assert.ok(rg, 'reverse_gear not found');
+    assert.equal(rg.id, 'reverse_gear');
+    assert.equal(rg.name, 'Achteruit-Versnelling');
+    assert.equal(rg.cost, 6);
+    assert.equal(rg.grants, 'canReverse');
+
+    const st = getMobilityExtra('strafe_thrusters');
+    assert.ok(st, 'strafe_thrusters not found');
+    assert.equal(st.id, 'strafe_thrusters');
+    assert.equal(st.name, 'Zij-Thrusters');
+    assert.equal(st.cost, 10);
+    assert.equal(st.grants, 'canStrafe');
+  });
+
+  it('getMobilityExtra returns null for unknown id', () => {
+    assert.equal(getMobilityExtra('nonexistent'), null);
+    assert.equal(getMobilityExtra(undefined), null);
+  });
+});
+
+// ─── getBotMobility() ────────────────────────────────────────────────────────
+
+describe('getBotMobility()', () => {
+  it('wheels: no reverse, no strafe, no dash', () => {
+    const m = getBotMobility({ drivetrain: 'wheels' });
+    assert.deepEqual(m, { canReverse: false, canStrafe: false, canDash: false });
+  });
+
+  it('treads: reverse yes, no strafe, no dash', () => {
+    const m = getBotMobility({ drivetrain: 'treads' });
+    assert.deepEqual(m, { canReverse: true, canStrafe: false, canDash: false });
+  });
+
+  it('jumpjets: no reverse, no strafe, dash yes', () => {
+    const m = getBotMobility({ drivetrain: 'jumpjets' });
+    assert.deepEqual(m, { canReverse: false, canStrafe: false, canDash: true });
+  });
+
+  it('hover: reverse yes, strafe yes, no dash', () => {
+    const m = getBotMobility({ drivetrain: 'hover' });
+    assert.deepEqual(m, { canReverse: true, canStrafe: true, canDash: false });
+  });
+
+  it('wheels + reverse_gear: gains canReverse', () => {
+    const m = getBotMobility({ drivetrain: 'wheels', mobilityExtras: ['reverse_gear'] });
+    assert.deepEqual(m, { canReverse: true, canStrafe: false, canDash: false });
+  });
+
+  it('wheels + strafe_thrusters: gains canStrafe', () => {
+    const m = getBotMobility({ drivetrain: 'wheels', mobilityExtras: ['strafe_thrusters'] });
+    assert.deepEqual(m, { canReverse: false, canStrafe: true, canDash: false });
+  });
+
+  it('jumpjets + both extras: gains reverse and strafe, keeps dash', () => {
+    const m = getBotMobility({ drivetrain: 'jumpjets', mobilityExtras: ['reverse_gear', 'strafe_thrusters'] });
+    assert.deepEqual(m, { canReverse: true, canStrafe: true, canDash: true });
+  });
+
+  it('handles missing/invalid config gracefully', () => {
+    const m = getBotMobility({});
+    assert.deepEqual(m, { canReverse: false, canStrafe: false, canDash: false });
+    const m2 = getBotMobility(null);
+    assert.deepEqual(m2, { canReverse: false, canStrafe: false, canDash: false });
+  });
+
+  it('ignores invalid mobility extra ids', () => {
+    const m = getBotMobility({ drivetrain: 'wheels', mobilityExtras: ['fake_extra'] });
+    assert.deepEqual(m, { canReverse: false, canStrafe: false, canDash: false });
+  });
+});
+
+// ─── Mobility Extras Cost Breakdown ──────────────────────────────────────────
+
+describe('calculateBotCost() with mobilityExtras', () => {
+  it('includes mobilityExtras cost in total and breakdown', () => {
+    const config = {
+      chassis: 'scout',
+      drivetrain: 'wheels',
+      weapon: 'plasma',
+      shield: 'nano_hull',
+      module: 'turbo',
+      sensors: ['radar'],
+      upgrades: {},
+      mobilityExtras: ['reverse_gear', 'strafe_thrusters'],
+    };
+    const result = calculateBotCost(config);
+    // scout(18) + wheels(8) + plasma(14) + nano_hull(10) + turbo(10) + radar(8) + extras(6+10=16) = 84
+    assert.equal(result.breakdown.mobilityExtras, 16);
+    assert.equal(result.total, 84);
+  });
+
+  it('empty mobilityExtras array adds zero cost', () => {
+    const config = {
+      chassis: 'scout',
+      drivetrain: 'wheels',
+      weapon: 'plasma',
+      shield: 'nano_hull',
+      module: 'turbo',
+      sensors: ['radar'],
+      upgrades: {},
+      mobilityExtras: [],
+    };
+    const result = calculateBotCost(config);
+    assert.equal(result.breakdown.mobilityExtras, 0);
+    assert.equal(result.total, 68);
+  });
+
+  it('breakdown still sums to total with extras', () => {
+    const config = {
+      chassis: 'tank',
+      drivetrain: 'hover',
+      weapon: 'rocket',
+      shield: 'energy_shield',
+      module: 'emp',
+      sensors: ['radar'],
+      upgrades: { hp: 1 },
+      mobilityExtras: ['reverse_gear'],
+    };
+    const result = calculateBotCost(config);
+    const sum = Object.values(result.breakdown).reduce((a, b) => a + b, 0);
+    assert.equal(sum, result.total);
+  });
+});
+
+// ─── autoFitBudget() with mobilityExtras ─────────────────────────────────────
+
+describe('autoFitBudget() trims mobilityExtras', () => {
+  it('removes expensive extras when over budget', () => {
+    // scout(18) + wheels(8) + plasma(14) + nano_hull(10) + turbo(10) + radar(8) = 68
+    // + strafe_thrusters(10) + reverse_gear(6) = 84
+    // Budget of 75 should force removing strafe_thrusters (10 Cr) first
+    const config = {
+      chassis: 'scout',
+      drivetrain: 'wheels',
+      weapon: 'plasma',
+      shield: 'nano_hull',
+      module: 'turbo',
+      sensors: ['radar'],
+      upgrades: {},
+      mobilityExtras: ['reverse_gear', 'strafe_thrusters'],
+    };
+    const result = autoFitBudget(config, 75);
+    assert.ok(calculateBotCost(result).total <= 75);
+    // After removing strafe_thrusters(10): 84-10=74 ≤ 75 ✓
+    assert.ok(!result.mobilityExtras.includes('strafe_thrusters'));
+    assert.ok(result.mobilityExtras.includes('reverse_gear'));
+  });
+
+  it('removes all extras if still over budget', () => {
+    const config = {
+      chassis: 'tank',
+      drivetrain: 'hover',
+      weapon: 'rocket',
+      shield: 'energy_shield',
+      module: 'emp',
+      sensors: ['radar'],
+      upgrades: {},
+      mobilityExtras: ['reverse_gear', 'strafe_thrusters'],
+    };
+    // tank(30) + hover(22) + rocket(24) + energy_shield(18) + emp(16) + radar(8) + extras(16) = 134
+    const result = autoFitBudget(config, 70);
+    assert.ok(calculateBotCost(result).total <= 70);
+    assert.equal(result.mobilityExtras.length, 0);
+  });
+
+  it('does not mutate original config mobilityExtras', () => {
+    const config = {
+      chassis: 'scout',
+      drivetrain: 'wheels',
+      weapon: 'plasma',
+      shield: 'nano_hull',
+      module: 'turbo',
+      sensors: ['radar'],
+      upgrades: {},
+      mobilityExtras: ['reverse_gear', 'strafe_thrusters'],
+    };
+    const original = JSON.parse(JSON.stringify(config));
+    autoFitBudget(config, 70);
+    assert.deepEqual(config, original);
   });
 });
 
