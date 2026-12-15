@@ -191,15 +191,15 @@ describe('arenas.js', () => {
       });
     });
 
-    it('colosseum should have 4 pillars', () => {
+    it('colosseum should have 8 obstacles', () => {
       const colosseum = getArena('colosseum');
-      assert.equal(colosseum.obstacles.length, 4);
+      assert.equal(colosseum.obstacles.length, 8);
       assert.equal(colosseum.hazards.length, 0);
     });
 
     it('lava should have central hazard and corner obstacles', () => {
       const lava = getArena('lava');
-      assert.equal(lava.obstacles.length, 4);
+      assert.equal(lava.obstacles.length, 6);
       assert.equal(lava.hazards.length, 1);
       
       const hazard = lava.hazards[0];
@@ -210,15 +210,15 @@ describe('arenas.js', () => {
       assert.equal(hazard.kind, 'lava');
     });
 
-    it('neon should have 6 walls', () => {
+    it('neon should have 10 walls', () => {
       const neon = getArena('neon');
-      assert.equal(neon.obstacles.length, 6);
+      assert.equal(neon.obstacles.length, 10);
       assert.equal(neon.hazards.length, 0);
     });
 
     it('dome should have central energy zone and side walls', () => {
       const dome = getArena('dome');
-      assert.equal(dome.obstacles.length, 2);
+      assert.equal(dome.obstacles.length, 6);
       assert.equal(dome.hazards.length, 1);
       
       const hazard = dome.hazards[0];
