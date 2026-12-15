@@ -42,6 +42,16 @@ export const GAMES = [
     tags: ["arcade", "solo", "3d"],
   },
   {
+    id: "bot-arena",
+    title: "Bot Arena",
+    path: "bot-arena/",
+    image: "bot-arena/assets/cover.jpg",
+    minPlayers: 1,
+    maxPlayers: 1,
+    blurb: 'Bouw en programmeer je eigen vechtrobots met ALS→DAN tactieken en laat ze knokken in 4 arena\'s!',
+    tags: ["arena", "solo", "tactisch"],
+  },
+  {
     id: "tower-defense",
     title: "D-Tower",
     path: "tower-defense/",

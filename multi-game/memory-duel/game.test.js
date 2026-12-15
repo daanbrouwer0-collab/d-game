@@ -185,28 +185,44 @@ describe("Memory Duel", () => {
     it("should auto-clear pending hide on next flip", () => {
       const state = createInitialState();
       
+      // Find two non-matching cards to create a mismatch
+      let idx1 = 0;
+      let idx2 = 1;
+      while (state.cards[idx1].symbolId === state.cards[idx2].symbolId) {
+        idx2++;
+      }
+      
       // Create mismatch
-      let result = applyFlip(state, 0, 0);
-      result = applyFlip(result.state, 1, 0); // Assuming these don't match
+      let result = applyFlip(state, idx1, 0);
+      result = applyFlip(result.state, idx2, 0);
       
       assert.equal(result.state.pendingHide, true);
       
       // Next player's flip should auto-clear
       const nextTurn = (state.turn + 1) % state.playerCount;
-      result = applyFlip(result.state, 5, nextTurn);
+      let freeIdx = idx2 + 1;
+      while (result.state.cards[freeIdx].matchedBy !== null) freeIdx++;
+      result = applyFlip(result.state, freeIdx, nextTurn);
       
       assert.ok(result.ok);
       assert.equal(result.state.pendingHide, false);
-      assert.deepEqual(result.state.revealed, [5]); // Only new card revealed
+      assert.deepEqual(result.state.revealed, [freeIdx]); // Only new card revealed
     });
 
     it("should reset streak on mismatch", () => {
       const state = createInitialState();
       state.streaks[0] = 3; // Set existing streak
       
+      // Find two non-matching cards
+      let idx1 = 0;
+      let idx2 = 1;
+      while (state.cards[idx1].symbolId === state.cards[idx2].symbolId) {
+        idx2++;
+      }
+      
       // Create mismatch
-      let result = applyFlip(state, 0, 0);
-      result = applyFlip(result.state, 1, 0);
+      let result = applyFlip(state, idx1, 0);
+      result = applyFlip(result.state, idx2, 0);
       
       // Clear mismatch should reset streak
       const cleared = clearMismatch(result.state);

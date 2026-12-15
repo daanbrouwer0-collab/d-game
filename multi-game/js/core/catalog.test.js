@@ -24,11 +24,13 @@ describe("game catalog integrity", () => {
     assert.equal(getGame("vier-op-een-rij")?.id, "vier-op-een-rij");
     assert.equal(getGame("kamertje-verhuren")?.id, "kamertje-verhuren");
     assert.equal(getGame("memory-duel")?.id, "memory-duel");
+    assert.equal(getGame("bot-arena")?.id, "bot-arena");
     assert.equal(getGame("non-existent"), undefined);
 
     const for1 = gamesForPlayerCount(1).map((g) => g.id);
     assert.ok(for1.includes("neon-racer"));
     assert.ok(for1.includes("tower-defense"));
+    assert.ok(for1.includes("bot-arena"));
 
     const for2 = gamesForPlayerCount(2).map((g) => g.id);
     assert.ok(for2.includes("tic-tac-toe"));
