@@ -50,17 +50,19 @@ describe('parts.js', () => {
   });
 
   describe('WEAPONS', () => {
-    it('should have all 4 weapons', () => {
-      assert.equal(WEAPONS.length, 4);
+    it('should have all 6 weapons', () => {
+      assert.equal(WEAPONS.length, 6);
       const ids = WEAPONS.map((w) => w.id);
       assert.ok(ids.includes('plasma'));
       assert.ok(ids.includes('railgun'));
       assert.ok(ids.includes('sawblade'));
       assert.ok(ids.includes('rocket'));
+      assert.ok(ids.includes('flamethrower'));
+      assert.ok(ids.includes('emp_cannon'));
     });
 
     it('should have valid kinds', () => {
-      const validKinds = ['projectile', 'beam', 'melee', 'rocket'];
+      const validKinds = ['projectile', 'beam', 'melee', 'rocket', 'flame', 'emp_bolt'];
       WEAPONS.forEach((w) => {
         assert.ok(validKinds.includes(w.kind), `Weapon ${w.id} has invalid kind: ${w.kind}`);
       });
@@ -93,13 +95,14 @@ describe('parts.js', () => {
   });
 
   describe('MODULES', () => {
-    it('should have all 4 modules', () => {
-      assert.equal(MODULES.length, 4);
+    it('should have all 5 modules', () => {
+      assert.equal(MODULES.length, 5);
       const ids = MODULES.map((m) => m.id);
       assert.ok(ids.includes('shield'));
       assert.ok(ids.includes('turbo'));
       assert.ok(ids.includes('repair'));
       assert.ok(ids.includes('emp'));
+      assert.ok(ids.includes('mine'));
     });
 
     it('should have all required fields', () => {
@@ -108,9 +111,15 @@ describe('parts.js', () => {
         assert.ok(typeof m.name === 'string');
         assert.ok(typeof m.description === 'string');
         assert.ok(typeof m.cooldown === 'number' && m.cooldown > 0);
-        assert.ok(typeof m.duration === 'number' && m.duration > 0);
         assert.ok(typeof m.energyCost === 'number' && m.energyCost > 0);
-        assert.ok(typeof m.power === 'number');
+        if (m.kind !== 'mine') {
+          assert.ok(typeof m.duration === 'number' && m.duration > 0, `Module ${m.id} missing duration`);
+          assert.ok(typeof m.power === 'number', `Module ${m.id} missing power`);
+        } else {
+          assert.equal(m.kind, 'mine');
+          assert.ok(typeof m.damage === 'number' && m.damage > 0);
+          assert.ok(typeof m.radius === 'number' && m.radius > 0);
+        }
       });
     });
 
@@ -118,6 +127,10 @@ describe('parts.js', () => {
       const shield = getModule('shield');
       assert.ok(shield);
       assert.equal(shield.id, 'shield');
+      
+      const mine = getModule('mine');
+      assert.ok(mine);
+      assert.equal(mine.id, 'mine');
       
       const invalid = getModule('invalid');
       assert.equal(invalid, null);
