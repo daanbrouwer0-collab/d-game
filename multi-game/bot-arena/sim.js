@@ -1,6 +1,6 @@
 // multi-game/bot-arena/sim.js — Pure, deterministic 2D arena auto-battler simulation
 
-import { getChassis, getWeapon, getModule } from './parts.js';
+import { getChassis, getWeapon, getModule, normalizeUpgrades } from './parts.js';
 import { getArena, ARENA_SIZE } from './arenas.js';
 import { evaluateProgram } from './program.js';
 
@@ -115,6 +115,41 @@ export function createBattle(botConfigA, botConfigB, arenaId, { seed = 1337, max
 
   const spawnA = arena.spawns[0];
   const spawnB = arena.spawns[1];
+  const upgA = normalizeUpgrades(botConfigA.upgrades);
+  const upgB = normalizeUpgrades(botConfigB.upgrades);
+  const hpScale = 1.65; // Cinematic battle pacing (~6-15s duels)
+
+  function buildBotState(id, cfg, chassis, weapon, mod, spawn, upg, fallbackColor) {
+    const maxHp = Math.round(chassis.maxHp * hpScale * (1 + upg.hp * 0.15));
+    return {
+      id,
+      name: cfg.name || `Bot ${id}`,
+      chassisId: cfg.chassis,
+      accentColor: cfg.accentColor || fallbackColor,
+      x: spawn.x,
+      y: spawn.y,
+      vx: 0,
+      vy: 0,
+      angle: spawn.angle,
+      hp: maxHp,
+      maxHp,
+      energy: chassis.energyMax,
+      maxEnergy: chassis.energyMax,
+      regenRate: chassis.energyRegen * (1 + upg.energy * 0.15),
+      speed: chassis.speed * (1 + upg.speed * 0.08),
+      radius: chassis.radius,
+      armor: chassis.armor,
+      weapon: { ...weapon, damage: Math.round(weapon.damage * (1 + upg.damage * 0.12)) },
+      module: mod,
+      program: cfg.program || [],
+      cooldowns: { weapon: 0, module: 0 },
+      moduleCooldown: 0,
+      activeModules: {},
+      hitFlash: 0,
+      activeRuleLabel: 'Klaar voor start',
+      stats: { damageDealt: 0, shotsFired: 0, hitsLanded: 0 },
+    };
+  }
 
   const sim = {
     time: 0,
@@ -126,58 +161,16 @@ export function createBattle(botConfigA, botConfigB, arenaId, { seed = 1337, max
     projectiles: [],
     beams: [],
     particles: [],
+    shockwaves: [],
+    flashes: [],
     floatingTexts: [],
     screenShake: 0,
     battleLog: [],
     winner: null, // 'A', 'B', or 'draw'
     bots: [
-      {
-        id: 'A',
-        name: botConfigA.name || 'Bot A',
-        chassisId: botConfigA.chassis, // Added for renderer
-        x: spawnA.x,
-        y: spawnA.y,
-        angle: spawnA.angle,
-        hp: chassisA.maxHp,
-        maxHp: chassisA.maxHp,
-        energy: chassisA.energyMax,
-        maxEnergy: chassisA.energyMax,
-        regenRate: chassisA.energyRegen,
-        speed: chassisA.speed,
-        radius: chassisA.radius,
-        armor: chassisA.armor,
-        weapon: weaponA,
-        module: moduleA,
-        program: botConfigA.program || [],
-        cooldowns: { weapon: 0, module: 0 },
-        moduleCooldown: 0, // Mirrors cooldowns.module for program.js compatibility
-        activeModules: {},
-        stats: { damageDealt: 0, shotsFired: 0, hitsLanded: 0 },
-      },
-      {
-        id: 'B',
-        name: botConfigB.name || 'Bot B',
-        chassisId: botConfigB.chassis, // Added for renderer
-        x: spawnB.x,
-        y: spawnB.y,
-        angle: spawnB.angle,
-        hp: chassisB.maxHp,
-        maxHp: chassisB.maxHp,
-        energy: chassisB.energyMax,
-        maxEnergy: chassisB.energyMax,
-        regenRate: chassisB.energyRegen,
-        speed: chassisB.speed,
-        radius: chassisB.radius,
-        armor: chassisB.armor,
-        weapon: weaponB,
-        module: moduleB,
-        program: botConfigB.program || [],
-        cooldowns: { weapon: 0, module: 0 },
-        moduleCooldown: 0,
-        activeModules: {},
-        stats: { damageDealt: 0, shotsFired: 0, hitsLanded: 0 },
-      }
-    ]
+      buildBotState('A', botConfigA, chassisA, weaponA, moduleA, spawnA, upgA, '#6eb5ff'),
+      buildBotState('B', botConfigB, chassisB, weaponB, moduleB, spawnB, upgB, '#f0b45a'),
+    ],
   };
 
   return sim;
@@ -380,25 +373,33 @@ function tryFireWeapon(sim, bot, enemy) {
   if (bot.weapon.kind === 'melee') {
     // Sawblade: Instant hit + knockback
     damageBot(sim, enemy, bot.weapon.damage, bot.name);
-    applyKnockback(sim, enemy, angle, 20);
-    addParticles(sim, enemy.x, enemy.y, '#f0b45a', 5);
+    applyKnockback(sim, enemy, angle, 22);
+    addParticles(sim, enemy.x, enemy.y, '#f0b45a', 10);
+    sim.flashes.push({ x: bot.x + Math.cos(angle) * (bot.radius + 8), y: bot.y + Math.sin(angle) * (bot.radius + 8), r: 16, color: '#f0b45a', life: 0.14 });
     bot.stats.hitsLanded++;
   } else if (bot.weapon.id === 'railgun') {
     // Railgun: Instant high-damage piercing beam
+    const bx = bot.x + Math.cos(angle) * (bot.radius + 10);
+    const by = bot.y + Math.sin(angle) * (bot.radius + 10);
     sim.beams.push({
-      x1: bot.x, y1: bot.y,
+      x1: bx, y1: by,
       x2: enemy.x, y2: enemy.y,
       color: bot.weapon.color,
-      life: 0.3
+      life: 0.35
     });
+    sim.flashes.push({ x: bx, y: by, r: 22, color: bot.weapon.color, life: 0.18 });
+    sim.shockwaves.push({ x: enemy.x, y: enemy.y, r: 6, maxR: 38, color: bot.weapon.color, life: 0.25, maxLife: 0.25 });
     damageBot(sim, enemy, bot.weapon.damage, bot.name);
-    addParticles(sim, enemy.x, enemy.y, bot.weapon.color, 5);
-    sim.screenShake = 3;
+    addParticles(sim, enemy.x, enemy.y, bot.weapon.color, 12);
+    sim.screenShake = 5;
     bot.stats.hitsLanded++;
   } else if (bot.weapon.kind === 'rocket') {
-    // Rocket: Slow projectile with splash
+    // Rocket: Explosive projectile with splash
+    const bx = bot.x + Math.cos(angle) * (bot.radius + 8);
+    const by = bot.y + Math.sin(angle) * (bot.radius + 8);
+    sim.flashes.push({ x: bx, y: by, r: 18, color: '#ff8a4c', life: 0.16 });
     sim.projectiles.push({
-      x: bot.x, y: bot.y,
+      x: bx, y: by,
       vx: Math.cos(angle) * bot.weapon.projectileSpeed,
       vy: Math.sin(angle) * bot.weapon.projectileSpeed,
       damage: bot.weapon.damage,
@@ -408,9 +409,12 @@ function tryFireWeapon(sim, bot, enemy) {
       life: 3.0
     });
   } else {
-    // Plasma: Fast projectile
+    // Plasma: Fast glowing bolt
+    const bx = bot.x + Math.cos(angle) * (bot.radius + 8);
+    const by = bot.y + Math.sin(angle) * (bot.radius + 8);
+    sim.flashes.push({ x: bx, y: by, r: 14, color: bot.weapon.color, life: 0.12 });
     sim.projectiles.push({
-      x: bot.x, y: bot.y,
+      x: bx, y: by,
       vx: Math.cos(angle) * bot.weapon.projectileSpeed,
       vy: Math.sin(angle) * bot.weapon.projectileSpeed,
       damage: bot.weapon.damage,
@@ -441,10 +445,12 @@ function updateProjectiles(sim, dt) {
         if (ownerBot) ownerBot.stats.hitsLanded++;
 
         if (p.splash > 0) {
-          addParticles(sim, p.x, p.y, p.color, 10);
-          sim.screenShake = 5;
+          addParticles(sim, p.x, p.y, '#ff8a4c', 18);
+          addParticles(sim, p.x, p.y, '#ffe08a', 8);
+          sim.shockwaves.push({ x: p.x, y: p.y, r: 8, maxR: p.splash, color: '#ff7a33', life: 0.35, maxLife: 0.35 });
+          sim.screenShake = 7;
         } else {
-          addParticles(sim, p.x, p.y, p.color, 3);
+          addParticles(sim, p.x, p.y, p.color, 7);
         }
         hit = true;
         break;
@@ -498,6 +504,30 @@ function decayEffects(sim, dt) {
     if (sim.floatingTexts[i].life <= 0) sim.floatingTexts.splice(i, 1);
   }
 
+  // Decay shockwaves
+  if (sim.shockwaves) {
+    for (let i = sim.shockwaves.length - 1; i >= 0; i--) {
+      const sw = sim.shockwaves[i];
+      sw.life -= dt;
+      const progress = 1 - Math.max(0, sw.life / sw.maxLife);
+      sw.r = sw.maxR * progress;
+      if (sw.life <= 0) sim.shockwaves.splice(i, 1);
+    }
+  }
+
+  // Decay muzzle flashes
+  if (sim.flashes) {
+    for (let i = sim.flashes.length - 1; i >= 0; i--) {
+      sim.flashes[i].life -= dt;
+      if (sim.flashes[i].life <= 0) sim.flashes.splice(i, 1);
+    }
+  }
+
+  // Decay bot hitFlash
+  for (const b of sim.bots) {
+    if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+  }
+
   // Decay screen shake
   if (sim.screenShake > 0) sim.screenShake = Math.max(0, sim.screenShake - dt * 20);
 }
@@ -514,6 +544,17 @@ function damageBot(sim, bot, amount, sourceName) {
 
   bot.hp -= finalDamage;
   if (bot.hp < 0) bot.hp = 0;
+  bot.hitFlash = 0.14;
+
+  if (bot.hp === 0 && !bot._exploded) {
+    bot._exploded = true;
+    addParticles(sim, bot.x, bot.y, '#ff7a33', 28);
+    addParticles(sim, bot.x, bot.y, '#ffe08a', 18);
+    addParticles(sim, bot.x, bot.y, bot.accentColor || '#6eb5ff', 14);
+    sim.shockwaves?.push({ x: bot.x, y: bot.y, r: 10, maxR: 95, color: '#ff8a4c', life: 0.55, maxLife: 0.55 });
+    sim.shockwaves?.push({ x: bot.x, y: bot.y, r: 4, maxR: 60, color: '#ffffff', life: 0.38, maxLife: 0.38 });
+    sim.screenShake = 11;
+  }
 
   const attacker = sim.bots.find((b) => b.id !== bot.id && b.name === sourceName);
   if (attacker && attacker.stats) {

@@ -165,9 +165,29 @@ export function getModule(id) {
   return MODULES.find((m) => m.id === id) || null;
 }
 
+export const MAX_UPGRADE_POINTS = 5;
+
+/**
+ * Sanitize bot upgrade allocation (total capped at MAX_UPGRADE_POINTS).
+ * @param {Record<string, unknown> | undefined} raw
+ * @returns {{ hp: number, speed: number, damage: number, energy: number }}
+ */
+export function normalizeUpgrades(raw) {
+  const keys = ['hp', 'speed', 'damage', 'energy'];
+  const out = { hp: 0, speed: 0, damage: 0, energy: 0 };
+  if (!raw || typeof raw !== 'object') return out;
+  let remaining = MAX_UPGRADE_POINTS;
+  for (const k of keys) {
+    const v = Math.max(0, Math.min(remaining, Math.floor(Number(raw[k]) || 0)));
+    out[k] = v;
+    remaining -= v;
+  }
+  return out;
+}
+
 /**
  * Compute normalized 0-100 stat bars for a bot config.
- * @param {{chassis: string, weapon: string}} config
+ * @param {{chassis: string, weapon: string, upgrades?: object}} config
  * @returns {{hp:number,speed:number,firepower:number,range:number,defense:number, raw: object}}
  */
 export function computeBotStats(config) {
@@ -175,19 +195,24 @@ export function computeBotStats(config) {
   const weapon = getWeapon(config.weapon);
   if (!chassis || !weapon) throw new Error(`Invalid config: ${JSON.stringify(config)}`);
 
+  const upg = normalizeUpgrades(config.upgrades);
+  const effHp = chassis.maxHp * (1 + upg.hp * 0.15);
+  const effSpeed = chassis.speed * (1 + upg.speed * 0.08);
+  const effDamage = weapon.damage * (1 + upg.damage * 0.12);
+
   // Normalize each stat to 0-100 range based on catalog extremes
-  const hpRange = { min: 80, max: 160 };
-  const speedRange = { min: 70, max: 140 };
-  const firepowerRange = { min: 8, max: 35 }; // damage / cooldown approx
+  const hpRange = { min: 80, max: 220 };
+  const speedRange = { min: 70, max: 185 };
+  const firepowerRange = { min: 8, max: 45 }; // damage / cooldown approx
   const rangeRange = { min: 40, max: 350 };
   const defenseRange = { min: 2, max: 8 };
 
   const norm = (val, range) => Math.max(15, Math.min(100, (val / range.max) * 100));
 
-  const firepower = norm(weapon.damage / weapon.cooldown, firepowerRange);
+  const firepower = norm(effDamage / weapon.cooldown, firepowerRange);
   const rangeVal = norm(weapon.range, rangeRange);
-  const hpVal = norm(chassis.maxHp, hpRange);
-  const speedVal = norm(chassis.speed, speedRange);
+  const hpVal = norm(effHp, hpRange);
+  const speedVal = norm(effSpeed, speedRange);
   const defenseVal = norm(chassis.armor, defenseRange);
 
   return {
@@ -196,6 +221,6 @@ export function computeBotStats(config) {
     firepower: Math.round(Math.max(0, Math.min(100, firepower))),
     range: Math.round(rangeVal),
     defense: Math.round(defenseVal),
-    raw: { chassis, weapon },
+    raw: { chassis, weapon, upgrades: upg },
   };
 }
