@@ -45,6 +45,72 @@ export function preloadAllAssets() {
 }
 
 /**
+ * Draw a translucent vision cone wedge ahead of each live bot.
+ * Tinted warm amber/red when enemy is visible, cool cyan/teal when searching.
+ */
+export function drawVisionCone(ctx, bot, showSensors = false) {
+  if (!bot || bot.hp <= 0) return;
+  const range = bot.visionRange || 225;
+  const halfAngle = bot.visionHalfAngle || 1.05;
+  const alpha = showSensors ? 0.18 : 0.09;
+
+  let fillColor, strokeColor;
+  if (bot.enemyVisible) {
+    fillColor = `rgba(240, 140, 60, ${alpha})`;
+    strokeColor = `rgba(255, 100, 50, ${showSensors ? 0.7 : 0.3})`;
+  } else {
+    fillColor = `rgba(61, 200, 190, ${alpha})`;
+    strokeColor = `rgba(80, 220, 210, ${showSensors ? 0.7 : 0.3})`;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(bot.x, bot.y);
+  ctx.arc(bot.x, bot.y, range, bot.angle - halfAngle, bot.angle + halfAngle);
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+
+  if (showSensors) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(bot.x, bot.y, range, bot.angle - halfAngle, bot.angle + halfAngle);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+/**
+ * Draw a pulsing '?' tactical marker at the last known enemy position
+ * when the bot has lost sight of its opponent.
+ */
+function drawLostEnemyMarker(ctx, bot, timeSec) {
+  if (bot.enemyVisible || !bot.lastKnownEnemy) return;
+  const lx = bot.lastKnownEnemy.x;
+  const ly = bot.lastKnownEnemy.y;
+  const pulse = 0.6 + 0.4 * Math.sin(timeSec * 5);
+
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = '#f0b45a';
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('?', lx, ly);
+
+  // Pulsing ring around the marker
+  ctx.strokeStyle = `rgba(240, 180, 90, ${pulse * 0.6})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(lx, ly, 12 + pulse * 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Draw active utility module aura around bot (shield, turbo, repair, emp, mine).
  */
 function drawModuleAura(ctx, moduleId, radius, timeSec, accent = '#6eb5ff') {
@@ -883,6 +949,9 @@ export function createArenaRenderer(canvas) {
       if (bot.hp <= 0) continue;
       const ringColor = TEAM_COLORS[bot.id] || bot.accentColor || '#6eb5ff';
 
+      // Vision cone (drawn underneath the bot body)
+      drawVisionCone(ctx, bot, showSensors);
+
       // Ground team ring + soft underglow
       ctx.save();
       ctx.strokeStyle = ringColor;
@@ -1067,6 +1136,9 @@ export function createArenaRenderer(canvas) {
         ctx.fillText('🔋!', bot.x + bot.radius + 4, by - 2);
         ctx.restore();
       }
+
+      // Lost-enemy '?' marker (pulsing at last known position)
+      drawLostEnemyMarker(ctx, bot, nowSec);
 
       // Sensor Overlay (New)
       if (showSensors) {
@@ -1270,6 +1342,31 @@ export function createBotPreviewRenderer(canvas) {
 
       // Drivetrain (New for Preview)
       drawDrivetrain(ctx, currentBot.drivetrain, radius, t);
+
+      // Mobility extra thruster puffs for preview
+      const extras = currentBot.mobilityExtras || [];
+      if (extras.includes('reverse_gear')) {
+        ctx.save();
+        const puffAlpha = 0.3 + 0.2 * Math.sin(t * 12);
+        ctx.fillStyle = `rgba(255, 160, 80, ${puffAlpha})`;
+        for (let i = -1; i <= 1; i += 2) {
+          ctx.beginPath();
+          ctx.arc(i * radius * 0.5, radius * 1.1 + Math.sin(t * 15 + i) * 3, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (extras.includes('strafe_thrusters')) {
+        ctx.save();
+        const puffAlpha = 0.3 + 0.2 * Math.sin(t * 10);
+        ctx.fillStyle = `rgba(110, 200, 255, ${puffAlpha})`;
+        for (let i = -1; i <= 1; i += 2) {
+          ctx.beginPath();
+          ctx.arc(i * (radius + 6), Math.sin(t * 8) * 2, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
 
       // Module aura behind/around bot
       drawModuleAura(ctx, currentBot.module, radius, t, accent);
