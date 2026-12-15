@@ -1,10 +1,10 @@
 // Bot Arena 2.0 — Mobile-first studio UI (4 tabs: Arena, Ladder, Garage, Code)
-import { CHASSIS, WEAPONS, MODULES, SENSORS, DRIVETRAINS, SHIELDS, MAX_SENSORS, getChassis, getWeapon, getModule, getSensor, getDrivetrain, getShield } from "./parts.js";
+import { CHASSIS, WEAPONS, MODULES, SENSORS, DRIVETRAINS, SHIELDS, MAX_SENSORS, getChassis, getWeapon, getModule, getSensor, getDrivetrain, getShield, calculateBotCost, isWithinBudget, autoFitBudget, BASE_BOT_BUDGET, UPGRADE_POINT_COST } from "./parts.js";
 import { ARENAS, getArena } from "./arenas.js";
 import { CONDITION_META, ACTION_META, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, getUnlockedConditions, getUnlockedActions, isRuleUnlocked } from "./program.js";
 import { createBattle, stepBattle, analyzeBattle } from "./sim.js";
 import { loadRoster, saveRoster, upsertBot, duplicateBot, deleteBot, resetRoster, exportBotCode, importBotCode } from "./roster.js";
-import { CAMPAIGN_BOSSES, loadCampaign, recordCampaignResult, getMaxUpgradePointsForCampaign } from "./campaign.js";
+import { CAMPAIGN_BOSSES, loadCampaign, recordCampaignResult, getMaxUpgradePointsForCampaign, getBudgetForCampaign } from "./campaign.js";
 import { preloadAllAssets, createArenaRenderer, createBotPreviewRenderer } from "./renderer.js";
 import { mountShellNav } from "../js/shell/nav.js";
 import { isMuted, toggleMute, haptic, playTap, playDrop, playMatch, playWin, playError } from "../js/core/sfx.js";
