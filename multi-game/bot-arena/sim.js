@@ -204,6 +204,8 @@ export function stepBattle(sim, dt) {
 
   const actionA = evaluateProgram(botA, botB, sim, botA.weapon, botA.module);
   const actionB = evaluateProgram(botB, botA, sim, botB.weapon, botB.module);
+  botA.activeRuleLabel = actionA.label || actionA.action;
+  botB.activeRuleLabel = actionB.label || actionB.action;
 
   // 3. Execute actions (movement and combat)
   executeBotAction(sim, botA, botB, actionA, step);
@@ -513,8 +515,20 @@ function damageBot(sim, bot, amount, sourceName) {
   bot.hp -= finalDamage;
   if (bot.hp < 0) bot.hp = 0;
 
-  addFloatingText(sim, bot.x, bot.y - 10, `-${Math.round(finalDamage)}`, '#d46a6a');
-  logBattle(sim, `${sourceName} raakte ${bot.name} voor ${Math.round(finalDamage)} schade.`);
+  const attacker = sim.bots.find((b) => b.id !== bot.id && b.name === sourceName);
+  if (attacker && attacker.stats) {
+    attacker.stats.damageDealt += finalDamage;
+  }
+
+  const isHazard = sourceName === 'Lava';
+  if (!isHazard) {
+    addFloatingText(sim, bot.x, bot.y - 10, `-${Math.round(finalDamage)}`, '#d46a6a');
+    logBattle(sim, `${sourceName} raakte ${bot.name} voor ${Math.round(finalDamage)} schade.`);
+  } else if (!bot._lastHazardLog || sim.time - bot._lastHazardLog >= 0.8) {
+    bot._lastHazardLog = sim.time;
+    addFloatingText(sim, bot.x, bot.y - 10, `-${Math.max(1, Math.round(finalDamage))}`, '#ff7a33');
+    logBattle(sim, `🔥 Lava brandt ${bot.name} (-${Math.max(1, Math.round(finalDamage))} HP).`);
+  }
 }
 
 function healBot(sim, bot, amount) {

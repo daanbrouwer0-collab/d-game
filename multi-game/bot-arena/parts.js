@@ -92,7 +92,7 @@ export const WEAPONS = [
   },
   {
     id: 'sawblade',
-    name: 'Czaagblad',
+    name: 'Zaagblad',
     description: 'Dichtbijgevechtswapen met continue schade.',
     damage: 8,
     range: 40,
@@ -182,7 +182,7 @@ export function computeBotStats(config) {
   const rangeRange = { min: 40, max: 350 };
   const defenseRange = { min: 2, max: 8 };
 
-  const norm = (val, range) => ((val - range.min) / (range.max - range.min)) * 100;
+  const norm = (val, range) => Math.max(15, Math.min(100, (val / range.max) * 100));
 
   const firepower = norm(weapon.damage / weapon.cooldown, firepowerRange);
   const rangeVal = norm(weapon.range, rangeRange);
