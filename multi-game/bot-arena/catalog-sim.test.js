@@ -174,13 +174,15 @@ describe('arenas.js', () => {
   });
 
   describe('ARENAS', () => {
-    it('should have all 4 arenas', () => {
-      assert.equal(ARENAS.length, 4);
+    it('should have all 6 arenas', () => {
+      assert.equal(ARENAS.length, 6);
       const ids = ARENAS.map((a) => a.id);
       assert.ok(ids.includes('colosseum'));
       assert.ok(ids.includes('lava'));
       assert.ok(ids.includes('neon'));
       assert.ok(ids.includes('dome'));
+      assert.ok(ids.includes('ice'));
+      assert.ok(ids.includes('swamp'));
     });
 
     it('should have valid floor paths', () => {
