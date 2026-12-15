@@ -1,1241 +1,1107 @@
-/* Bot Arena — mobile-first 3-tab Studio UI (Arena + Visual Robot Builder + ALS->DAN Programma) */
-import {
-  CHASSIS,
-  WEAPONS,
-  MODULES,
-  MAX_UPGRADE_POINTS,
-  normalizeUpgrades,
-  computeBotStats,
-} from "./parts.js";
-import { ARENAS } from "./arenas.js";
-import { PROGRAM_PRESETS, CONDITIONS, ACTIONS } from "./program.js";
-import { createBattle, stepBattle } from "./sim.js";
-import {
-  loadRoster,
-  saveRoster,
-  upsertBot,
-  duplicateBot,
-  deleteBot,
-  resetRoster,
-} from "./roster.js";
-import { createArenaRenderer, createBotPreviewRenderer, preloadAllAssets } from "./renderer.js";
-import {
-  isMuted,
-  toggleMute,
-  haptic,
-  playTap,
-  playDrop,
-  playMatch,
-  playWin,
-  playError,
-} from "../js/core/sfx.js";
+// Bot Arena 2.0 — Mobile-first studio UI (4 tabs: Arena, Ladder, Garage, Code)
+import { CHASSIS, WEAPONS, MODULES, SENSORS, DRIVETRAINS, SHIELDS, MAX_SENSORS, getChassis, getWeapon, getModule, getSensor, getDrivetrain, getShield } from "./parts.js";
+import { ARENAS, getArena } from "./arenas.js";
+import { CONDITION_META, ACTION_META, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, getUnlockedConditions, getUnlockedActions, isRuleUnlocked } from "./program.js";
+import { createBattle, stepBattle, analyzeBattle } from "./sim.js";
+import { loadRoster, saveRoster, upsertBot, duplicateBot, deleteBot, resetRoster, exportBotCode, importBotCode } from "./roster.js";
+import { CAMPAIGN_BOSSES, loadCampaign, recordCampaignResult, getMaxUpgradePointsForCampaign } from "./campaign.js";
+import { preloadAllAssets, createArenaRenderer, createBotPreviewRenderer } from "./renderer.js";
+import { mountShellNav } from "../js/shell/nav.js";
+import { isMuted, toggleMute, haptic, playTap, playDrop, playMatch, playWin, playError } from "../js/core/sfx.js";
 
-const CONDITION_LABELS = {
-  always: "Altijd",
-  enemy_close: "Vijand dichtbij",
-  enemy_far: "Vijand ver weg",
-  enemy_in_range: "Vijand binnen bereik",
-  self_low_hp: "Eigen HP laag (<35%)",
-  enemy_low_hp: "Vijand HP laag (<35%)",
-  module_ready: "Module klaar",
-  in_hazard: "In gevarenzone",
-};
-
-const ACTION_LABELS = {
-  attack: "Val aan",
-  rush: "Bestorm vijand",
-  kite: "Houd afstand (kite)",
-  strafe: "Cirkel (strafe)",
-  take_cover: "Zoek dekking",
-  use_module: "Activeer module",
-  evade_hazard: "Ontwijk gevaar",
-};
-
-const WEAPON_ICONS = {
-  plasma: "⚡",
-  railgun: "🎯",
-  sawblade: "🪚",
-  rocket: "🚀",
-};
-
-const MODULE_ICONS = {
-  shield: "🛡️",
-  turbo: "💨",
-  repair: "💚",
-  emp: "🌀",
-};
-
-const formatCondition = (c) => CONDITION_LABELS[c] || c;
-const formatAction = (a) => ACTION_LABELS[a] || a;
+const CONDITION_ORDER = Object.keys(CONDITION_META);
+const ACTION_ORDER = Object.keys(ACTION_META);
 
 function el(tag, attrs = {}, children = []) {
-  const e = document.createElement(tag);
+  const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === "className") e.className = v;
-    else if (k === "hidden") e.hidden = Boolean(v);
-    else if (k === "disabled") e.disabled = Boolean(v);
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2).toLowerCase(), v);
-    else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
-    else if (v !== null && v !== undefined) e.setAttribute(k, String(v));
+    if (k === "className") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (v !== undefined && v !== null) node.setAttribute(k, v);
   }
-  for (const c of children) {
-    if (typeof c === "string") e.appendChild(document.createTextNode(c));
-    else if (c) e.appendChild(c);
+  for (const child of children) {
+    if (typeof child === "string") node.appendChild(document.createTextNode(child));
+    else if (child) node.appendChild(child);
   }
-  return e;
+  return node;
 }
 
-function clear(node) {
-  while (node.firstChild) node.removeChild(node.firstChild);
-}
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+function uid() { return `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`; }
+
+function botDisplayName(bot) { return bot?.name || "Naamloos"; }
+function botAccent(bot) { return bot?.accentColor || "#6eb5ff"; }
+
+const TIER_ORDER = ["brons", "zilver", "goud", "kampioen"];
+const TIER_LABELS = { brons: "🥉 Brons", zilver: "🥈 Zilver", goud: "🥇 Goud", kampioen: "👑 Kampioen" };
 
 export function BotArenaUI({ root }) {
   preloadAllAssets();
+  mountShellNav({ active: "games", base: "../" });
 
-  let roster = loadRoster();
-  let activeTab = "arena";
-  let botAId = roster[0]?.id || null;
-  let botBId = roster[1]?.id || roster[0]?.id || null;
-  let arenaId = ARENAS[0].id;
-  let sim = null;
+  // ─── State ──────────────────────────────────────────────────────────────
+  let bots = loadRoster();
+  if (!bots.length) { bots = resetRoster(); }
+  let selectedBotId = bots[0]?.id || null;
+  let campaignProgress = loadCampaign();
+  let maxUpgradePts = getMaxUpgradePointsForCampaign(campaignProgress);
+
+  // Arena battle state
+  let arenaBotAId = bots[0]?.id || null;
+  let arenaBotBId = bots[1]?.id || bots[0]?.id || null;
+  let selectedArenaId = "colosseum";
+  let powerUpsEnabled = false;
+  let bestOf3 = false;
+  let battleSim = null;
   let battleRunning = false;
-  let battlePaused = false;
-  let speedMul = 1;
-  let rafId = null;
-  let idleRafId = null;
-  let previewRenderer = null;
+  let battleSpeed = 1;
+  let sensorOverlayOn = false;
   let arenaRenderer = null;
-  let lastTime = 0;
-  let battleStartTime = 0;
-  let finaleRemaining = 0;
-  let garageEditId = roster[0]?.id || null;
-  let progBotId = roster[0]?.id || null;
-  let rulesOpen = false;
-  let toastTimer = null;
+  let animFrameId = null;
+  let lastTimestamp = 0;
+  let pendingCampaignBossId = null;
 
+  // Garage draft
+  let garageDraft = null;
+
+  // Code tab state
+  let codeBotId = selectedBotId;
+
+  // Active tab
+  let activeTab = "arena";
+
+  // ─── DOM scaffold ──────────────────────────────────────────────────────
+  clear(root);
   const app = el("div", { className: "ba-app" });
   root.appendChild(app);
 
-  /* ── Header ──────────────────────────────────────────────────── */
-  const rulesBtn = el(
-    "button",
-    { type: "button", className: "ba-icon-btn", "aria-label": "Spelregels" },
-    ["?"]
-  );
-  const muteBtn = el("button", {
-    type: "button",
-    className: "ba-icon-btn",
-    "aria-label": "Geluid aan/uit",
-  });
-  function refreshMuteBtn() {
-    muteBtn.textContent = isMuted() ? "🔇" : "🔊";
-  }
-  refreshMuteBtn();
-  muteBtn.addEventListener("click", () => {
-    toggleMute();
-    refreshMuteBtn();
-    playTap();
-    haptic(10);
-  });
+  // Top bar
+  const topBar = el("header", { className: "ba-topbar" }, [
+    el("h1", { className: "ba-title" }, ["🤖 Bot Arena"]),
+    el("div", { className: "ba-topbar-actions" }, [
+      el("button", { className: "ba-mute-btn", "aria-label": isMuted() ? "Geluid aan" : "Geluid uit", onClick: () => { toggleMute(); muteBtn.textContent = isMuted() ? "🔇" : "🔊"; } }, [isMuted() ? "🔇" : "🔊"]),
+    ]),
+  ]);
+  const muteBtn = topBar.querySelector(".ba-mute-btn");
+  app.appendChild(topBar);
 
-  app.appendChild(
-    el("header", { className: "ba-header" }, [
-      el("h1", { className: "ba-title" }, ["Bot Arena"]),
-      el("div", { className: "ba-header-btns" }, [rulesBtn, muteBtn]),
-    ])
-  );
-
-  const toastEl = el("div", { className: "ba-toast", role: "status", hidden: true });
-  app.appendChild(toastEl);
-
-  function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.hidden = false;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.hidden = true;
-    }, 1800);
-  }
-
-  /* ── Rules panel ─────────────────────────────────────────────── */
-  const rulesPanel = el("div", { className: "ba-rules", hidden: true });
-  rulesPanel.innerHTML = `
-    <h3>⚔️ Hoe werkt Bot Arena?</h3>
-    <p>Bouw je eigen vechtrobot in de <strong>Garage</strong> (chassis, wapen, module + 5 upgrade-punten), programmeer de <strong>ALS → DAN</strong>-tactiek in <strong>Programma</strong>, kies een <strong>Arena</strong> en kijk live naar het gevecht!</p>`;
-  app.appendChild(rulesPanel);
-
-  rulesBtn.addEventListener("click", () => {
-    rulesOpen = !rulesOpen;
-    rulesPanel.hidden = !rulesOpen;
-    playTap();
-    haptic(8);
-  });
-
-  /* ── Tabs ────────────────────────────────────────────────────── */
-  const tabBar = el("nav", { className: "ba-tabs", role: "tablist" });
-  const tabDefs = [
+  // Tab bar
+  const tabBar = el("nav", { className: "ba-tab-bar", role: "tablist" });
+  const tabs = [
     { id: "arena", label: "⚔️ Arena" },
+    { id: "ladder", label: "🏆 Ladder" },
     { id: "garage", label: "🔧 Garage" },
-    { id: "programma", label: "🧠 Programma" },
+    { id: "code", label: "🧠 Code" },
   ];
-  const tabBtns = {};
-  for (const t of tabDefs) {
-    const btn = el(
-      "button",
-      {
-        type: "button",
-        role: "tab",
-        "aria-selected": String(t.id === activeTab),
-        className: `ba-tab${t.id === activeTab ? " active" : ""}`,
-        "data-tab": t.id,
-      },
-      [t.label]
-    );
-    btn.addEventListener("click", () => switchTab(t.id));
+  const tabPanels = {};
+  for (const t of tabs) {
+    const btn = el("button", { className: `ba-tab-btn${t.id === activeTab ? " is-active" : ""}`, role: "tab", "data-tab": t.id, onClick: () => switchTab(t.id) }, [t.label]);
     tabBar.appendChild(btn);
-    tabBtns[t.id] = btn;
+    const panel = el("div", { className: `ba-tab-panel${t.id === activeTab ? " is-active" : ""}`, "data-panel": t.id });
+    tabPanels[t.id] = panel;
   }
   app.appendChild(tabBar);
 
-  const panels = el("div", { className: "ba-panels" });
-  app.appendChild(panels);
-
-  function stopAnimations() {
-    battleRunning = false;
-    finaleRemaining = 0;
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    if (idleRafId) {
-      cancelAnimationFrame(idleRafId);
-      idleRafId = null;
-    }
-    if (previewRenderer) {
-      previewRenderer.destroy();
-      previewRenderer = null;
-    }
-    if (arenaRenderer) {
-      arenaRenderer.destroy?.();
-      arenaRenderer = null;
-    }
-  }
+  // Tab panels container
+  const panelsContainer = el("div", { className: "ba-panels" });
+  for (const t of tabs) panelsContainer.appendChild(tabPanels[t.id]);
+  app.appendChild(panelsContainer);
 
   function switchTab(id) {
-    stopAnimations();
     activeTab = id;
-    for (const [tid, btn] of Object.entries(tabBtns)) {
-      btn.classList.toggle("active", tid === id);
-      btn.setAttribute("aria-selected", String(tid === id));
-    }
-    renderActiveTab();
-    window.scrollTo?.({ top: 0, behavior: "smooth" });
+    tabBar.querySelectorAll(".ba-tab-btn").forEach(b => b.classList.toggle("is-active", b.dataset.tab === id));
+    for (const [tid, panel] of Object.entries(tabPanels)) panel.classList.toggle("is-active", tid === id);
+    if (id === "arena") renderArenaTab();
+    else if (id === "ladder") renderLadderTab();
+    else if (id === "garage") renderGarageTab();
+    else if (id === "code") renderCodeTab();
     playTap();
-    haptic(8);
   }
 
-  function ensureValidSelections() {
-    if (!roster.some((b) => b.id === botAId)) botAId = roster[0]?.id || null;
-    if (!roster.some((b) => b.id === botBId)) botBId = roster[1]?.id || roster[0]?.id || null;
-    if (!roster.some((b) => b.id === garageEditId)) garageEditId = roster[0]?.id || null;
-    if (!roster.some((b) => b.id === progBotId)) progBotId = roster[0]?.id || null;
-  }
+  // ─── Arena Tab ──────────────────────────────────────────────────────────
+  function renderArenaTab() {
+    const panel = tabPanels.arena;
+    clear(panel);
+    bots = loadRoster();
+    if (!bots.length) { bots = resetRoster(); }
 
-  /* ── ARENA TAB ───────────────────────────────────────────────── */
-  const arenaPanel = el("div", { className: "ba-panel ba-arena-panel" });
-
-  function buildArenaPanel() {
-    stopAnimations();
-    ensureValidSelections();
-    clear(arenaPanel);
-
-    /* Compact Bot A vs Bot B picker */
-    const vsRow = el("div", { className: "ba-vs-row" });
-
-    function makePickerCard(slot) {
-      const currentId = slot === "A" ? botAId : botBId;
-      const bot = roster.find((b) => b.id === currentId) || roster[0];
-      const chassis = CHASSIS.find((c) => c.id === bot?.chassis) || CHASSIS[0];
-      const weapon = WEAPONS.find((w) => w.id === bot?.weapon) || WEAPONS[0];
-      const mod = MODULES.find((m) => m.id === bot?.module) || MODULES[0];
-
-      const sel = el("select", {
-        className: "ba-pick-select",
-        "aria-label": `Kies Bot ${slot}`,
-      });
-      for (const b of roster) {
-        const opt = el("option", { value: b.id }, [b.name]);
-        if (b.id === bot?.id) opt.selected = true;
-        sel.appendChild(opt);
-      }
-      sel.addEventListener("change", () => {
-        if (slot === "A") botAId = sel.value;
-        else botBId = sel.value;
-        playTap();
-        haptic(8);
-        buildArenaPanel();
-        arenaPanel._onMount?.();
-      });
-
-      return el("div", { className: `ba-bot-pick slot-${slot.toLowerCase()}` }, [
-        el("img", {
-          className: "ba-thumb",
-          src: chassis.sprite,
-          alt: bot?.name || `Bot ${slot}`,
-          width: "38",
-          height: "38",
-        }),
-        el("div", { className: "ba-pick-body" }, [
-          sel,
-          el("span", { className: "ba-pick-meta" }, [
-            `${WEAPON_ICONS[weapon.id] || ""} ${weapon.name} · ${MODULE_ICONS[mod.id] || ""}`,
-          ]),
-        ]),
-      ]);
+    // Compact fighting banner
+    const fightBanner = el("div", { className: "ba-fight-banner", hidden: !battleRunning ? "" : undefined });
+    if (battleRunning && battleSim) {
+      const botA = getBattleBot(arenaBotAId);
+      const botB = getBattleBot(arenaBotBId);
+      fightBanner.appendChild(el("span", { className: "ba-fight-banner-text" }, [`${botDisplayName(botA)} vs ${botDisplayName(botB)} · ${getArena(selectedArenaId)?.name || ""} `]));
+      fightBanner.appendChild(el("button", { className: "ba-btn ba-btn-sm", onClick: () => { stopBattle(); renderArenaTab(); } }, ["Wijzig"]));
     }
+    panel.appendChild(fightBanner);
 
-    vsRow.appendChild(makePickerCard("A"));
-    vsRow.appendChild(el("div", { className: "ba-vs-label" }, ["VS"]));
-    vsRow.appendChild(makePickerCard("B"));
-    arenaPanel.appendChild(vsRow);
+    // Setup controls (hidden during battle)
+    const setupPanel = el("div", { className: "ba-setup-panel" });
+    if (battleRunning) setupPanel.hidden = true;
+    panel.appendChild(setupPanel);
 
-    /* Compact 4-across Arena selector strip */
-    const arenaStrip = el("div", { className: "ba-arena-strip" });
+    // Bot pickers
+    const botPickerRow = el("div", { className: "ba-bot-picker-row" });
+    botPickerRow.appendChild(createBotPicker("Bot A", arenaBotAId, (id) => { arenaBotAId = id; renderArenaTab(); }));
+    botPickerRow.appendChild(el("span", { className: "ba-vs-label" }, ["VS"]));
+    botPickerRow.appendChild(createBotPicker("Bot B", arenaBotBId, (id) => { arenaBotBId = id; renderArenaTab(); }));
+    setupPanel.appendChild(botPickerRow);
+
+    // Arena picker
+    const arenaSection = el("div", { className: "ba-arena-section" });
+    arenaSection.appendChild(el("h3", { className: "ba-section-title" }, ["Kies Arena"]));
+    const arenaGrid = el("div", { className: "ba-arena-grid" });
     for (const a of ARENAS) {
-      const imgSrc = a.floor || a.bgImage;
-      const shortName = a.name.split("-")[0];
+      const badges = getArenaBadges(a);
       const card = el("button", {
-        type: "button",
-        className: `ba-arena-card${a.id === arenaId ? " selected" : ""}`,
-        "aria-label": a.name,
-      });
-      card.innerHTML = `<img src="${imgSrc}" alt="${a.name}" /><span class="ba-arena-name">${shortName}</span>`;
-      card.addEventListener("click", () => {
-        arenaId = a.id;
-        playDrop();
-        haptic(12);
-        buildArenaPanel();
-        arenaPanel._onMount?.();
-      });
-      arenaStrip.appendChild(card);
-    }
-    arenaPanel.appendChild(arenaStrip);
-
-    /* Prominent Start Gevecht button */
-    const startBtn = el(
-      "button",
-      {
-        type: "button",
-        className: "ba-btn primary ba-start",
-        "aria-label": "Start Gevecht!",
-      },
-      ["⚔️ Start Gevecht!"]
-    );
-    startBtn.addEventListener("click", startBattle);
-    arenaPanel.appendChild(startBtn);
-
-    /* Live HUD above canvas */
-    function buildHudSide(slot, initialName) {
-      const nameEl = el("div", { className: "ba-hud-name" }, [initialName]);
-      const hpText = el("span", {}, ["100%"]);
-      const hpTrack = el("div", { className: "ba-bar-track" });
-      const hpFill = el("div", { className: "ba-bar-fill hp", style: { width: "100%" } });
-      hpTrack.appendChild(hpFill);
-
-      const enTrack = el("div", { className: "ba-bar-track" });
-      const enFill = el("div", { className: "ba-bar-fill energy", style: { width: "100%" } });
-      enTrack.appendChild(enFill);
-
-      const ruleEl = el("div", { className: "ba-rule-indicator" }, ["Klaar voor start"]);
-      const wrap = el("div", { className: `ba-hud-side slot-${slot.toLowerCase()}` }, [
-        el("div", { className: "ba-hud-top" }, [nameEl, hpText]),
-        hpTrack,
-        enTrack,
-        ruleEl,
+        className: `ba-arena-card${a.id === selectedArenaId ? " is-selected" : ""}`,
+        onClick: () => { selectedArenaId = a.id; renderArenaTab(); playTap(); },
+      }, [
+        el("span", { className: "ba-arena-name" }, [a.name]),
+        el("div", { className: "ba-terrain-badges" }, badges.map(b => el("span", { className: `ba-badge ba-badge-${b.type}` }, [b.label]))),
       ]);
-      return { wrap, nameEl, hpText, hpFill, enFill, ruleEl };
+      arenaGrid.appendChild(card);
     }
+    arenaSection.appendChild(arenaGrid);
+    setupPanel.appendChild(arenaSection);
 
-    const initA = roster.find((b) => b.id === botAId) || roster[0];
-    const initB = roster.find((b) => b.id === botBId) || roster[1] || roster[0];
-    const hudA = buildHudSide("A", initA?.name || "Bot A");
-    const hudB = buildHudSide("B", initB?.name || "Bot B");
-    arenaPanel.appendChild(el("div", { className: "ba-hud" }, [hudA.wrap, hudB.wrap]));
+    // Toggles
+    const togglesRow = el("div", { className: "ba-toggles-row" });
+    togglesRow.appendChild(createToggle("Power-ups", powerUpsEnabled, (v) => { powerUpsEnabled = v; }));
+    togglesRow.appendChild(createToggle("Best-of-3", bestOf3, (v) => { bestOf3 = v; }));
+    setupPanel.appendChild(togglesRow);
 
-    /* Square HiDPI Animated Arena Canvas */
-    const canvasWrap = el("div", { className: "ba-canvas-wrap" });
-    const canvas = el("canvas", {
-      className: "ba-canvas",
-      width: "600",
-      height: "600",
-      "aria-label": "Bot Arena gevechtsveld",
-    });
-    canvasWrap.appendChild(canvas);
-    arenaPanel.appendChild(canvasWrap);
+    // Start button
+    const startBtn = el("button", { className: "ba-btn ba-btn-primary ba-btn-start", onClick: () => startArenaBattle() }, ["⚔️ Start Gevecht!"]);
+    setupPanel.appendChild(startBtn);
 
-    /* Playback controls */
-    const controls = el("div", { className: "ba-battle-controls" });
-    const speedBtn = el(
-      "button",
-      { type: "button", className: "ba-btn secondary small ba-speed", "aria-label": "Snelheid" },
-      [`Snelheid ${speedMul}×`]
-    );
-    speedBtn.addEventListener("click", () => {
-      speedMul = speedMul === 1 ? 2 : 1;
-      speedBtn.textContent = `Snelheid ${speedMul}×`;
-      playTap();
-      haptic(8);
-    });
-    const pauseBtn = el(
-      "button",
-      { type: "button", className: "ba-btn secondary small ba-pause", "aria-label": "Pauze" },
-      ["⏸ Pauze"]
-    );
-    pauseBtn.addEventListener("click", () => {
-      if (!battleRunning) return;
-      battlePaused = !battlePaused;
-      pauseBtn.textContent = battlePaused ? "▶ Hervat" : "⏸ Pauze";
-      playTap();
-      haptic(8);
-    });
-    controls.appendChild(speedBtn);
-    controls.appendChild(pauseBtn);
-    arenaPanel.appendChild(controls);
+    // Battle area (canvas + HUD)
+    const battleArea = el("div", { className: `ba-battle-area${battleRunning ? " is-fighting" : ""}` });
+    panel.appendChild(battleArea);
 
-    /* Battle log */
-    const logEl = el("div", { className: "ba-log" }, [
-      el("div", { className: "ba-log-entry" }, [
-        "Druk op Start Gevecht om de robots live te zien knokken!",
-      ]),
-    ]);
-    arenaPanel.appendChild(logEl);
+    if (battleRunning && battleSim) {
+      renderBattleHUD(battleArea);
+    }
+  }
 
-    /* Win overlay (hidden until finale completes) */
-    const overlay = el("div", { className: "ba-win-overlay", hidden: true });
-    arenaPanel.appendChild(overlay);
+  function getBattleBot(id) { return bots.find(b => b.id === id) || bots[0]; }
 
-    function updateHudFromSim(s) {
-      if (!s) return;
-      const bA = s.bots.find((b) => b.id === "A");
-      const bB = s.bots.find((b) => b.id === "B");
-      if (bA) {
-        const pct = Math.max(0, Math.round((bA.hp / bA.maxHp) * 100));
-        hudA.nameEl.textContent = bA.name;
-        hudA.hpText.textContent = `${Math.max(0, Math.round(bA.hp))} HP`;
-        hudA.hpFill.style.width = `${pct}%`;
-        hudA.enFill.style.width = `${Math.max(0, Math.min(100, (bA.energy / bA.maxEnergy) * 100))}%`;
-        if (bA.activeRuleLabel) hudA.ruleEl.textContent = bA.activeRuleLabel;
-      }
-      if (bB) {
-        const pct = Math.max(0, Math.round((bB.hp / bB.maxHp) * 100));
-        hudB.nameEl.textContent = bB.name;
-        hudB.hpText.textContent = `${Math.max(0, Math.round(bB.hp))} HP`;
-        hudB.hpFill.style.width = `${pct}%`;
-        hudB.enFill.style.width = `${Math.max(0, Math.min(100, (bB.energy / bB.maxEnergy) * 100))}%`;
-        if (bB.activeRuleLabel) hudB.ruleEl.textContent = bB.activeRuleLabel;
+  function getArenaBadges(arena) {
+    const badges = [];
+    if (!arena.terrains) return badges;
+    const seen = new Set();
+    for (const t of arena.terrains) {
+      for (const eff of Object.keys(t.effects || {})) {
+        if (seen.has(eff)) continue;
+        seen.add(eff);
+        if (eff === "speed" && t.effects.speed < 1) badges.push({ type: "ice", label: "IJs" });
+        else if (eff === "energy_drain") badges.push({ type: "lava", label: "Lava" });
+        else if (eff === "damage") badges.push({ type: "swamp", label: "Modder" });
+        else if (eff === "speed_boost") badges.push({ type: "turbo", label: "Turbo" });
+        else if (eff === "energy_regen") badges.push({ type: "energy", label: "Energie" });
       }
     }
+    return badges;
+  }
 
-    /* Live idle preview animation (pulsing hazards + bots breathing/aiming before Start!) */
-    let previewSim = null;
-    function startIdlePreview() {
-      if (!initA || !initB || battleRunning) return;
-      if (!arenaRenderer) arenaRenderer = createArenaRenderer(canvas);
-      arenaRenderer.resize();
-      previewSim = createBattle(initA, initB, arenaId, { seed: 42 });
-      updateHudFromSim(previewSim);
+  function createBotPicker(label, selectedId, onChange) {
+    const wrap = el("div", { className: "ba-bot-picker" });
+    wrap.appendChild(el("label", { className: "ba-picker-label" }, [label]));
+    const sel = el("select", { className: "ba-select", "aria-label": label });
+    for (const b of bots) {
+      const opt = el("option", { value: b.id }, [b.name]);
+      if (b.id === selectedId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener("change", () => onChange(sel.value));
+    wrap.appendChild(sel);
+    return wrap;
+  }
 
-      const baseAngleA = previewSim.bots[0].angle;
-      const baseAngleB = previewSim.bots[1].angle;
+  function createToggle(label, checked, onChange) {
+    const wrap = el("label", { className: "ba-toggle" });
+    const input = el("input", { type: "checkbox" });
+    input.checked = checked;
+    input.addEventListener("change", () => { onChange(input.checked); playTap(); });
+    wrap.appendChild(input);
+    wrap.appendChild(el("span", { className: "ba-toggle-slider" }));
+    wrap.appendChild(el("span", { className: "ba-toggle-label" }, [label]));
+    return wrap;
+  }
 
-      function tickIdle(tMs) {
-        if (battleRunning || !canvas.isConnected) {
-          idleRafId = null;
-          return;
-        }
-        const t = tMs / 1000;
-        previewSim.bots[0].angle = baseAngleA + Math.sin(t * 1.4) * 0.18;
-        previewSim.bots[1].angle = baseAngleB + Math.cos(t * 1.4) * 0.18;
-        arenaRenderer.draw(previewSim);
-        idleRafId = requestAnimationFrame(tickIdle);
-      }
+  function startArenaBattle() {
+    const botA = getBattleBot(arenaBotAId);
+    const botB = getBattleBot(arenaBotBId);
+    if (!botA || !botB) return;
+    stopBattle();
+    battleSim = createBattle(botA, botB, selectedArenaId, { powerUps: powerUpsEnabled });
+    battleRunning = true;
+    sensorOverlayOn = false;
+    playMatch();
+    haptic(15);
+    renderArenaTab();
+    startBattleLoop();
+  }
 
-      if (idleRafId) cancelAnimationFrame(idleRafId);
-      idleRafId = requestAnimationFrame(tickIdle);
-      preloadAllAssets().then(() => {
-        if (!battleRunning && canvas.isConnected && arenaRenderer) {
-          arenaRenderer.resize();
-          arenaRenderer.draw(previewSim);
-        }
-      });
+  function startBattleLoop() {
+    lastTimestamp = 0;
+    const canvasWrap = document.querySelector(".ba-canvas-wrap");
+    if (canvasWrap) {
+      arenaRenderer = createArenaRenderer(canvasWrap.querySelector("canvas") || canvasWrap);
+    }
+    animFrameId = requestAnimationFrame(battleTick);
+  }
+
+  function battleTick(timestamp) {
+    if (!battleRunning || !battleSim) return;
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const rawDt = (timestamp - lastTimestamp) / 1000;
+    lastTimestamp = timestamp;
+    const dt = Math.min(rawDt, 0.05) * battleSpeed;
+
+    stepBattle(battleSim, dt);
+
+    // Render
+    const canvasWrap = document.querySelector(".ba-canvas-wrap");
+    if (canvasWrap && arenaRenderer) {
+      arenaRenderer.render(battleSim, { sensorOverlay: sensorOverlayOn });
     }
 
-    arenaPanel._onMount = () => requestAnimationFrame(startIdlePreview);
+    updateBattleHUD();
 
-    function startBattle() {
-      const botA = roster.find((b) => b.id === botAId);
-      const botB = roster.find((b) => b.id === botBId);
-      if (!botA || !botB) return;
+    if (battleSim.over) {
+      battleRunning = false;
+      onBattleEnd();
+      return;
+    }
+    animFrameId = requestAnimationFrame(battleTick);
+  }
 
-      if (idleRafId) {
-        cancelAnimationFrame(idleRafId);
-        idleRafId = null;
+  function stopBattle() {
+    battleRunning = false;
+    if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+    if (arenaRenderer && arenaRenderer.destroy) arenaRenderer.destroy();
+    arenaRenderer = null;
+    battleSim = null;
+  }
+
+  function onBattleEnd() {
+    const analysis = analyzeBattle(battleSim);
+    const winner = battleSim.winner;
+    playWin();
+    haptic(30);
+
+    // Campaign award
+    if (pendingCampaignBossId) {
+      const won = winner === "A";
+      campaignProgress = recordCampaignResult(campaignProgress, pendingCampaignBossId, won);
+      maxUpgradePts = getMaxUpgradePointsForCampaign(campaignProgress);
+      pendingCampaignBossId = null;
+    }
+
+    showPostMatchModal(analysis, winner);
+  }
+
+  function renderBattleHUD(container) {
+    clear(container);
+    const wrap = el("div", { className: "ba-canvas-wrap" });
+    const canvas = el("canvas", { width: "600", height: "600", className: "ba-canvas" });
+    wrap.appendChild(canvas);
+    container.appendChild(wrap);
+
+    // Dual HUD
+    const hud = el("div", { className: "ba-battle-hud" });
+    hud.appendChild(createBotHUD("A"));
+    hud.appendChild(createBotHUD("B"));
+    container.appendChild(hud);
+
+    // Playback bar
+    const playback = el("div", { className: "ba-playback-bar" });
+    for (const spd of [1, 2, 4]) {
+      playback.appendChild(el("button", {
+        className: `ba-btn ba-btn-sm${battleSpeed === spd ? " is-active" : ""}`,
+        onClick: () => { battleSpeed = spd; renderArenaTab(); },
+      }, [`${spd}×`]));
+    }
+    playback.appendChild(el("button", {
+      className: "ba-btn ba-btn-sm",
+      onClick: () => { sensorOverlayOn = !sensorOverlayOn; playTap(); },
+    }, ["📡 Sensoren"]));
+    playback.appendChild(el("button", {
+      className: "ba-btn ba-btn-sm ba-btn-danger",
+      onClick: () => { stopBattle(); renderArenaTab(); },
+    }, ["⏹ Stop"]));
+    container.appendChild(playback);
+
+    // Battle log
+    const logEl = el("div", { className: "ba-battle-log" });
+    if (battleSim && battleSim.log) {
+      for (const entry of battleSim.log.slice(-8)) {
+        logEl.appendChild(el("div", { className: "ba-log-entry" }, [entry]));
       }
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (!arenaRenderer) arenaRenderer = createArenaRenderer(canvas);
-      arenaRenderer.resize();
+    }
+    container.appendChild(logEl);
+  }
 
-      const seed = (Date.now() & 0xfffffff) || 1337;
-      sim = createBattle(botA, botB, arenaId, { seed, maxTime: 60 });
-      battleRunning = true;
-      battlePaused = false;
-      finaleRemaining = 0;
-      pauseBtn.textContent = "⏸ Pauze";
-      lastTime = 0;
-      battleStartTime = performance.now();
-      overlay.hidden = true;
+  function createBotHUD(side) {
+    const bot = side === "A" ? getBattleBot(arenaBotAId) : getBattleBot(arenaBotBId);
+    const state = battleSim?.[side === "A" ? "botA" : "botB"];
+    if (!state) return el("div", { className: "ba-hud-side" });
+
+    const wrap = el("div", { className: "ba-hud-side" });
+    wrap.appendChild(el("span", { className: "ba-hud-name", style: `color:${botAccent(bot)}` }, [botDisplayName(bot)]));
+
+    // HP bar
+    const hpBar = el("div", { className: "ba-bar ba-bar-hp" });
+    const hpFill = el("div", { className: "ba-bar-fill ba-bar-fill-hp", style: `width:${Math.max(0, state.hp / state.maxHp * 100)}%` });
+    hpBar.appendChild(hpFill);
+    wrap.appendChild(el("span", { className: "ba-bar-label" }, [`HP ${Math.ceil(state.hp)}/${state.maxHp}`]));
+    wrap.appendChild(hpBar);
+
+    // Shield bar
+    if (state.maxShield > 0) {
+      const shBar = el("div", { className: "ba-bar ba-bar-shield" });
+      const shFill = el("div", { className: "ba-bar-fill ba-bar-fill-shield", style: `width:${Math.max(0, state.shield / state.maxShield * 100)}%` });
+      shBar.appendChild(shFill);
+      wrap.appendChild(el("span", { className: "ba-bar-label" }, [`🛡 ${Math.ceil(state.shield)}/${state.maxShield}`]));
+      wrap.appendChild(shBar);
+    }
+
+    // Energy bar
+    const enBar = el("div", { className: "ba-bar ba-bar-energy" });
+    const enFill = el("div", { className: "ba-bar-fill ba-bar-fill-energy", style: `width:${Math.max(0, state.energy / state.maxEnergy * 100)}%` });
+    enBar.appendChild(enFill);
+    wrap.appendChild(el("span", { className: "ba-bar-label" }, [`⚡ ${Math.ceil(state.energy)}/${state.maxEnergy}`]));
+    wrap.appendChild(enBar);
+
+    // Active rule
+    if (state.activeRule) {
+      const condLabel = CONDITION_META[state.activeRule.condition]?.label || state.activeRule.condition;
+      const actLabel = ACTION_META[state.activeRule.action]?.label || state.activeRule.action;
+      wrap.appendChild(el("span", { className: "ba-active-rule" }, [`ALS ${condLabel} → DAN ${actLabel}`]));
+    }
+
+    return wrap;
+  }
+
+  function updateBattleHUD() {
+    // Update bar widths in place for performance
+    const hudSides = document.querySelectorAll(".ba-hud-side");
+    if (hudSides.length < 2 || !battleSim) return;
+    ["A", "B"].forEach((side, i) => {
+      const state = battleSim[side === "A" ? "botA" : "botB"];
+      if (!state) return;
+      const sideEl = hudSides[i];
+      const bars = sideEl.querySelectorAll(".ba-bar-fill");
+      let barIdx = 0;
+      // HP bar
+      if (bars[barIdx]) bars[barIdx].style.width = `${Math.max(0, state.hp / state.maxHp * 100)}%`;
+      barIdx++;
+      // Shield bar (if exists)
+      if (state.maxShield > 0 && bars[barIdx]) { bars[barIdx].style.width = `${Math.max(0, state.shield / state.maxShield * 100)}%`; barIdx++; }
+      // Energy bar
+      if (bars[barIdx]) bars[barIdx].style.width = `${Math.max(0, state.energy / state.maxEnergy * 100)}%`;
+
+      // Update labels
+      const labels = sideEl.querySelectorAll(".ba-bar-label");
+      let lblIdx = 0;
+      if (labels[lblIdx]) labels[lblIdx].textContent = `HP ${Math.ceil(state.hp)}/${state.maxHp}`;
+      lblIdx++;
+      if (state.maxShield > 0 && labels[lblIdx]) { labels[lblIdx].textContent = `🛡 ${Math.ceil(state.shield)}/${state.maxShield}`; lblIdx++; }
+      if (labels[lblIdx]) labels[lblIdx].textContent = `⚡ ${Math.ceil(state.energy)}/${state.maxEnergy}`;
+    });
+
+    // Update log
+    const logEl = document.querySelector(".ba-battle-log");
+    if (logEl && battleSim?.log) {
       clear(logEl);
-      logEl.appendChild(
-        el("div", { className: "ba-log-entry" }, [
-          `⚔️ ${botA.name} vs ${botB.name} gestart!`,
-        ])
-      );
-
-      // Smoothly bring the arena canvas into view on small phones
-      canvasWrap.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
-
-      playMatch();
-      haptic(20);
-      loop();
-    }
-
-    function loop() {
-      rafId = requestAnimationFrame((t) => {
-        if (!battleRunning) return;
-        if (!lastTime) lastTime = t;
-        const rawDt = Math.min(0.05, (t - lastTime) / 1000);
-        lastTime = t;
-
-        if (!battlePaused && sim) {
-          if (!sim.winner) {
-            for (let i = 0; i < speedMul && !sim.winner; i++) {
-              stepBattle(sim, rawDt);
-            }
-            if (sim.winner) {
-              // Play 0.85s cinematic explosion finale before showing Winnaar overlay!
-              finaleRemaining = 0.85;
-            }
-          } else if (finaleRemaining > 0) {
-            // Keep particles, shockwaves & floating damage animating during slow-mo finale
-            finaleRemaining -= rawDt;
-            const slowDt = rawDt * 0.55;
-            for (let i = sim.particles.length - 1; i >= 0; i--) {
-              const p = sim.particles[i];
-              p.x += p.vx * slowDt;
-              p.y += p.vy * slowDt;
-              p.life -= slowDt;
-              if (p.life <= 0) sim.particles.splice(i, 1);
-            }
-            for (let i = (sim.shockwaves?.length || 0) - 1; i >= 0; i--) {
-              const sw = sim.shockwaves[i];
-              sw.life -= slowDt;
-              sw.r = sw.maxR * (1 - Math.max(0, sw.life / sw.maxLife));
-              if (sw.life <= 0) sim.shockwaves.splice(i, 1);
-            }
-            for (let i = sim.floatingTexts.length - 1; i >= 0; i--) {
-              sim.floatingTexts[i].life -= slowDt;
-              if (sim.floatingTexts[i].life <= 0) sim.floatingTexts.splice(i, 1);
-            }
-            if (sim.screenShake > 0) sim.screenShake = Math.max(0, sim.screenShake - rawDt * 18);
-          }
-        }
-
-        if (arenaRenderer && sim) {
-          try {
-            arenaRenderer.draw(sim);
-          } catch (_) {
-            /* resilient */
-          }
-        }
-
-        if (sim) {
-          updateHudFromSim(sim);
-
-          if (sim.battleLog.length > 0) {
-            const logs = sim.battleLog.slice(-4);
-            clear(logEl);
-            for (const entry of logs) {
-              logEl.appendChild(el("div", { className: "ba-log-entry" }, [entry]));
-            }
-          }
-
-          if (sim.winner && finaleRemaining <= 0) {
-            battleRunning = false;
-            rafId = null;
-            showWinOverlay(sim, t);
-            return;
-          }
-        }
-
-        loop();
-      });
-    }
-
-    function showWinOverlay(s, now) {
-      const elapsed = ((now - battleStartTime) / 1000).toFixed(1);
-      const isDraw = s.winner === "draw";
-      const winnerBot = isDraw ? null : s.bots.find((b) => b.id === s.winner);
-      const botA = s.bots.find((b) => b.id === "A");
-      const botB = s.bots.find((b) => b.id === "B");
-
-      playWin();
-      haptic(30);
-
-      overlay.hidden = false;
-      clear(overlay);
-
-      const titleText = isDraw
-        ? "🤝 Gelijkspel!"
-        : `🏆 ${winnerBot?.name || "Winnaar"} wint!`;
-
-      const card = el("div", { className: "ba-win-card" });
-      card.innerHTML = `
-        <h2 class="ba-win-title">${titleText}</h2>
-        <div class="ba-win-stats">
-          <div class="ba-stat-row"><span class="ba-stat-label">${botA?.name || "Bot A"}</span><strong>${Math.round(botA?.stats?.damageDealt ?? 0)} dmg · ${Math.max(0, Math.round(botA?.hp ?? 0))} HP</strong></div>
-          <div class="ba-stat-row"><span class="ba-stat-label">${botB?.name || "Bot B"}</span><strong>${Math.round(botB?.stats?.damageDealt ?? 0)} dmg · ${Math.max(0, Math.round(botB?.hp ?? 0))} HP</strong></div>
-          <div class="ba-stat-row"><span class="ba-stat-label">Treffers winnaar</span><strong>${winnerBot?.stats?.hitsLanded ?? 0}</strong></div>
-          <div class="ba-stat-row"><span class="ba-stat-label">Gevechtsduur</span><strong>${elapsed}s</strong></div>
-        </div>`;
-
-      const btnRow = el("div", { className: "ba-win-btns" });
-      const rematchBtn = el(
-        "button",
-        { type: "button", className: "ba-btn primary small" },
-        ["🔄 Rematch"]
-      );
-      rematchBtn.addEventListener("click", () => {
-        overlay.hidden = true;
-        startBattle();
-        playTap();
-        haptic(10);
-      });
-
-      const closeBtn = el(
-        "button",
-        { type: "button", className: "ba-btn secondary small" },
-        ["Sluiten"]
-      );
-      closeBtn.addEventListener("click", () => {
-        overlay.hidden = true;
-        playTap();
-      });
-
-      btnRow.appendChild(rematchBtn);
-      btnRow.appendChild(closeBtn);
-      card.appendChild(btnRow);
-      overlay.appendChild(card);
+      for (const entry of battleSim.log.slice(-8)) {
+        logEl.appendChild(el("div", { className: "ba-log-entry" }, [entry]));
+      }
     }
   }
 
-  /* ── GARAGE TAB (Visual Robot Builder!) ──────────────────────── */
-  const garagePanel = el("div", { className: "ba-panel ba-garage-panel" });
+  function showPostMatchModal(analysis, winner) {
+    const overlay = el("div", { className: "ba-modal-overlay" });
+    const modal = el("div", { className: "ba-modal" });
 
-  function buildGaragePanel() {
-    stopAnimations();
-    ensureValidSelections();
-    clear(garagePanel);
-    const currentBot = roster.find((b) => b.id === garageEditId) || roster[0];
-    if (!currentBot) return;
-    currentBot.upgrades = normalizeUpgrades(currentBot.upgrades);
+    const titleText = winner === "A" ? `${botDisplayName(getBattleBot(arenaBotAId))} wint! 🏆` : winner === "B" ? `${botDisplayName(getBattleBot(arenaBotBId))} wint! 🏆` : "Gelijkspel! 🤝";
+    modal.appendChild(el("h2", { className: "ba-modal-title" }, [titleText]));
 
-    /* Selector + New */
-    const selBar = el("div", { className: "ba-garage-bar" });
-    const botSel = el("select", { "aria-label": "Kies robot om te bewerken" });
-    for (const b of roster) {
+    // Analysis details
+    if (analysis) {
+      const details = el("div", { className: "ba-analysis" });
+
+      // Damage breakdown
+      for (const side of ["A", "B"]) {
+        const data = analysis[side];
+        if (!data) continue;
+        const botName = side === "A" ? botDisplayName(getBattleBot(arenaBotAId)) : botDisplayName(getBattleBot(arenaBotBId));
+        const section = el("div", { className: "ba-analysis-side" });
+        section.appendChild(el("h4", {}, [botName]));
+        section.appendChild(el("p", {}, [`⚔️ Schade toegebracht: ${Math.round(data.damageDealt || 0)}`]));
+        section.appendChild(el("p", {}, [`🛡 Schild geabsorbeerd: ${Math.round(data.shieldAbsorbed || 0)}`]));
+        section.appendChild(el("p", {}, [`📏 Afstand afgelegd: ${Math.round(data.distanceTraveled || 0)}m`]));
+        if (data.tacticsTips && data.tacticsTips.length) {
+          const tipsList = el("div", { className: "ba-tips" });
+          tipsList.appendChild(el("strong", {}, ["💡 Tactiek-tips:"]));
+          for (const tip of data.tacticsTips) tipsList.appendChild(el("p", {}, [`• ${tip}`]));
+          section.appendChild(tipsList);
+        }
+        details.appendChild(section);
+      }
+      modal.appendChild(details);
+    }
+
+    // Buttons
+    const btnRow = el("div", { className: "ba-modal-buttons" });
+    btnRow.appendChild(el("button", { className: "ba-btn ba-btn-primary", onClick: () => { overlay.remove(); startArenaBattle(); } }, ["🔄 Rematch"]));
+    if (pendingCampaignBossId) {
+      btnRow.appendChild(el("button", { className: "ba-btn", onClick: () => { overlay.remove(); stopBattle(); switchTab("ladder"); } }, ["Terug naar Ladder"]));
+    } else {
+      btnRow.appendChild(el("button", { className: "ba-btn", onClick: () => { overlay.remove(); stopBattle(); renderArenaTab(); } }, ["Sluiten"]));
+    }
+    modal.appendChild(btnRow);
+
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) { overlay.remove(); stopBattle(); renderArenaTab(); } });
+  }
+
+  // ─── Ladder Tab ─────────────────────────────────────────────────────────
+  function renderLadderTab() {
+    const panel = tabPanels.ladder;
+    clear(panel);
+    campaignProgress = loadCampaign();
+    maxUpgradePts = getMaxUpgradePointsForCampaign(campaignProgress);
+
+    // Header stats
+    const header = el("div", { className: "ba-ladder-header" });
+    const defeated = campaignProgress.defeated?.length || 0;
+    header.appendChild(el("div", { className: "ba-scrap-counter" }, [`⚙️ ${campaignProgress.scrap || 0} Scrap`]));
+    header.appendChild(el("div", { className: "ba-progress-text" }, [`${defeated}/10 verslagen`]));
+    header.appendChild(el("div", { className: "ba-upgrade-pts" }, [`🔧 Max upgrade: ${maxUpgradePts}`]));
+
+    // Progress bar
+    const progBar = el("div", { className: "ba-progress-bar" });
+    const progFill = el("div", { className: "ba-progress-fill", style: `width:${defeated / 10 * 100}%` });
+    progBar.appendChild(progFill);
+    header.appendChild(progBar);
+    panel.appendChild(header);
+
+    // Boss cards grouped by tier
+    const grouped = {};
+    for (const boss of CAMPAIGN_BOSSES) {
+      if (!grouped[boss.tier]) grouped[boss.tier] = [];
+      grouped[boss.tier].push(boss);
+    }
+
+    for (const tier of TIER_ORDER) {
+      const bosses = grouped[tier];
+      if (!bosses) continue;
+      const section = el("div", { className: "ba-tier-section" });
+      section.appendChild(el("h3", { className: "ba-tier-title" }, [TIER_LABELS[tier] || tier]));
+
+      for (const boss of bosses) {
+        const isDefeated = campaignProgress.defeated?.includes(boss.id);
+        const card = el("div", { className: `ba-boss-card${isDefeated ? " is-defeated" : ""}` });
+
+        // Boss sprite
+        const spriteWrap = el("div", { className: "ba-boss-sprite" });
+        if (boss.chassis) {
+          spriteWrap.appendChild(el("img", { src: `./assets/bot-${boss.chassis}.png`, alt: boss.name, className: "ba-boss-img" }));
+        }
+        card.appendChild(spriteWrap);
+
+        // Boss info
+        const info = el("div", { className: "ba-boss-info" });
+        info.appendChild(el("h4", { className: "ba-boss-name" }, [boss.name]));
+        info.appendChild(el("p", { className: "ba-boss-arena" }, [`🏟 ${boss.arenaName || getArena(boss.arenaId)?.name || ""}`]));
+        if (boss.quote) info.appendChild(el("p", { className: "ba-boss-quote" }, [`"${boss.quote}"`]));
+        if (boss.tacticalHint) info.appendChild(el("p", { className: "ba-boss-hint" }, [`💡 ${boss.tacticalHint}`]));
+        card.appendChild(info);
+
+        // Challenge button
+        const btnLabel = isDefeated ? "✅ Verslagen" : "⚔️ Daag uit!";
+        const challengeBtn = el("button", {
+          className: `ba-btn ba-btn-sm${isDefeated ? " ba-btn-done" : " ba-btn-primary"}`,
+          disabled: isDefeated || undefined,
+          onClick: () => launchBossFight(boss),
+        }, [btnLabel]);
+        card.appendChild(challengeBtn);
+
+        section.appendChild(card);
+      }
+      panel.appendChild(section);
+    }
+  }
+
+  function launchBossFight(boss) {
+    if (!bots.length) return;
+    arenaBotAId = selectedBotId || bots[0].id;
+    arenaBotBId = boss.botId || boss.id;
+    selectedArenaId = boss.arenaId || "colosseum";
+    pendingCampaignBossId = boss.id;
+    powerUpsEnabled = false;
+    bestOf3 = false;
+
+    // Build boss bot config if needed
+    const bossBot = bots.find(b => b.id === arenaBotBId);
+    if (!bossBot && boss.botConfig) {
+      // Temporarily add boss bot for the fight
+      const tempBoss = validateBotConfig({ ...boss.botConfig, id: boss.id });
+      bots.push(tempBoss);
+    }
+
+    switchTab("arena");
+    startArenaBattle();
+  }
+
+  // ─── Garage Tab ─────────────────────────────────────────────────────────
+  function renderGarageTab() {
+    const panel = tabPanels.garage;
+    clear(panel);
+    bots = loadRoster();
+    if (!bots.length) { bots = resetRoster(); }
+
+    if (!garageDraft || !bots.find(b => b.id === garageDraft.id)) {
+      garageDraft = JSON.parse(JSON.stringify(bots.find(b => b.id === selectedBotId) || bots[0]));
+    }
+
+    // Bot selector row
+    const selectorRow = el("div", { className: "ba-garage-selector" });
+    const botSel = el("select", { className: "ba-select ba-select-wide" });
+    for (const b of bots) {
       const opt = el("option", { value: b.id }, [b.name]);
-      if (b.id === currentBot.id) opt.selected = true;
+      if (b.id === garageDraft.id) opt.selected = true;
       botSel.appendChild(opt);
     }
     botSel.addEventListener("change", () => {
-      garageEditId = botSel.value;
-      buildGaragePanel();
-      garagePanel._onMount?.();
-      playTap();
-      haptic(8);
-    });
-    selBar.appendChild(botSel);
-
-    const newBtn = el(
-      "button",
-      { type: "button", className: "ba-btn primary small ba-new-bot" },
-      ["+ Nieuw"]
-    );
-    newBtn.addEventListener("click", () => {
-      const nb = {
-        id: `bot_${Date.now()}`,
-        name: `Mijn Bot ${roster.length + 1}`,
-        chassis: CHASSIS[0].id,
-        weapon: WEAPONS[0].id,
-        module: MODULES[0].id,
-        accentColor: "#6eb5ff",
-        upgrades: { hp: 0, speed: 0, damage: 0, energy: 0 },
-        program: [
-          { condition: "in_hazard", action: "evade_hazard" },
-          { condition: "module_ready", action: "use_module" },
-          { condition: "enemy_in_range", action: "attack" },
-          { condition: "always", action: "rush" },
-        ],
-      };
-      roster = upsertBot(roster, nb);
-      saveRoster(roster);
-      garageEditId = nb.id;
-      progBotId = nb.id;
-      buildGaragePanel();
-      garagePanel._onMount?.();
-      showToast(`${nb.name} aangemaakt!`);
-      playDrop();
-      haptic(12);
-    });
-    selBar.appendChild(newBtn);
-    garagePanel.appendChild(selBar);
-
-    /* Live Animated Robot Turntable Stage */
-    const previewCanvas = el("canvas", {
-      className: "ba-preview-canvas",
-      width: "220",
-      height: "220",
-      "aria-label": "Live robot voorbeeld",
-    });
-
-    const nameInput = el("input", {
-      className: "ba-name-input",
-      type: "text",
-      value: currentBot.name,
-      "aria-label": "Robot naam",
-      maxlength: "20",
-      placeholder: "Naam van je robot",
-    });
-    nameInput.addEventListener("input", () => {
-      currentBot.name = nameInput.value.trim() || currentBot.name;
-    });
-    nameInput.addEventListener("change", () => {
-      currentBot.name = nameInput.value.trim() || "Mijn Bot";
-      roster = upsertBot(roster, currentBot);
-      saveRoster(roster);
+      selectedBotId = botSel.value;
+      garageDraft = JSON.parse(JSON.stringify(bots.find(b => b.id === selectedBotId)));
+      renderGarageTab();
       playTap();
     });
+    selectorRow.appendChild(botSel);
 
-    const colors = ["#3d9a7a", "#6eb5ff", "#f0b45a", "#d46a6a", "#a78bfa", "#f472b6"];
-    const swatchRow = el("div", { className: "ba-color-row" });
+    selectorRow.appendChild(el("button", { className: "ba-btn ba-btn-sm", onClick: () => addNewBot() }, ["+ Nieuw"]));
+    panel.appendChild(selectorRow);
+
+    // Preview turntable
+    const previewWrap = el("div", { className: "ba-preview-wrap" });
+    const previewCanvas = el("canvas", { width: "256", height: "256", className: "ba-preview-canvas" });
+    previewWrap.appendChild(previewCanvas);
+    panel.appendChild(previewWrap);
+
+    // Initialize preview renderer
+    setTimeout(() => {
+      try {
+        const previewRenderer = createBotPreviewRenderer(previewCanvas);
+        if (previewRenderer && previewRenderer.setBot) previewRenderer.setBot(garageDraft);
+        if (previewRenderer && previewRenderer.start) previewRenderer.start();
+      } catch (e) { /* graceful fallback */ }
+    }, 50);
+
+    // Name + accent color
+    const nameRow = el("div", { className: "ba-garage-row" });
+    const nameInput = el("input", { type: "text", className: "ba-input", value: garageDraft.name || "", placeholder: "Bot naam..." });
+    nameInput.addEventListener("input", () => { garageDraft.name = nameInput.value; updatePreview(); });
+    nameRow.appendChild(el("label", { className: "ba-field-label" }, ["Naam"]));
+    nameRow.appendChild(nameInput);
+    panel.appendChild(nameRow);
+
+    // Accent color swatches
+    const colorRow = el("div", { className: "ba-garage-row" });
+    colorRow.appendChild(el("label", { className: "ba-field-label" }, ["Kleur"]));
+    const swatchWrap = el("div", { className: "ba-swatch-row" });
+    const colors = ["#6eb5ff", "#f0b45a", "#d46a6a", "#3d9a7a", "#c084fc", "#fb923c", "#22d3ee", "#f472b6"];
     for (const c of colors) {
-      const sw = el("button", {
-        type: "button",
-        className: `ba-color-swatch${currentBot.accentColor === c ? " active" : ""}`,
-        style: { backgroundColor: c },
-        "aria-label": `Kleur ${c}`,
+      const swatch = el("button", {
+        className: `ba-swatch${garageDraft.accentColor === c ? " is-active" : ""}`,
+        style: `background:${c}`,
+        onClick: () => { garageDraft.accentColor = c; renderGarageTab(); playTap(); },
       });
-      sw.addEventListener("click", () => {
-        currentBot.accentColor = c;
-        roster = upsertBot(roster, currentBot);
-        saveRoster(roster);
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        playTap();
-        haptic(8);
-      });
-      swatchRow.appendChild(sw);
+      swatchWrap.appendChild(swatch);
     }
+    colorRow.appendChild(swatchWrap);
+    panel.appendChild(colorRow);
 
-    const chObj = CHASSIS.find((c) => c.id === currentBot.chassis) || CHASSIS[0];
-    const wpObj = WEAPONS.find((w) => w.id === currentBot.weapon) || WEAPONS[0];
-    const mdObj = MODULES.find((m) => m.id === currentBot.module) || MODULES[0];
-
-    const previewStage = el("div", { className: "ba-preview-stage" }, [
-      previewCanvas,
-      el("div", { className: "ba-preview-info" }, [
-        nameInput,
-        swatchRow,
-        el("div", { className: "ba-preview-summary" }, [
-          `${chObj.name} · ${WEAPON_ICONS[wpObj.id] || ""} ${wpObj.name} · ${MODULE_ICONS[mdObj.id] || ""} ${mdObj.name}`,
-        ]),
-      ]),
-    ]);
-    garagePanel.appendChild(previewStage);
-
-    /* Chassis selector (real transparent PNG sprites!) */
-    garagePanel.appendChild(el("h3", { className: "ba-panel-title" }, ["1. Kies Chassis"]));
-    const chassisGrid = el("div", { className: "ba-parts-grid" });
-    for (const ch of CHASSIS) {
+    // Sensors (max 3)
+    const sensorSection = el("div", { className: "ba-garage-section" });
+    sensorSection.appendChild(el("h3", { className: "ba-section-title" }, [`Sensoren (${garageDraft.sensors?.length || 0}/${MAX_SENSORS})`]));
+    const sensorGrid = el("div", { className: "ba-card-grid" });
+    for (const s of SENSORS) {
+      const isSelected = garageDraft.sensors?.includes(s.id);
       const card = el("button", {
-        type: "button",
-        className: `ba-part-card${currentBot.chassis === ch.id ? " selected" : ""}`,
-        "aria-label": ch.name,
-      });
-      card.innerHTML = `<img src="${ch.sprite}" alt="${ch.name}" width="48" height="48" /><span class="ba-part-name">${ch.name}</span><span class="ba-part-desc">${ch.description}</span>`;
-      card.addEventListener("click", () => {
-        currentBot.chassis = ch.id;
-        roster = upsertBot(roster, currentBot);
-        saveRoster(roster);
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        playDrop();
-        haptic(12);
-      });
-      chassisGrid.appendChild(card);
+        className: `ba-part-card${isSelected ? " is-selected" : ""}`,
+        onClick: () => toggleSensor(s.id),
+      }, [
+        el("span", { className: "ba-part-name" }, [s.name]),
+        el("span", { className: "ba-part-desc" }, [s.description || ""]),
+        isSelected ? el("span", { className: "ba-part-badge" }, ["✓"]) : null,
+      ]);
+      sensorGrid.appendChild(card);
     }
-    garagePanel.appendChild(chassisGrid);
+    sensorSection.appendChild(sensorGrid);
+    panel.appendChild(sensorSection);
 
-    /* Weapon selector */
-    garagePanel.appendChild(el("h3", { className: "ba-panel-title" }, ["2. Monteer Wapen"]));
-    const wpnGrid = el("div", { className: "ba-parts-grid" });
+    // Drivetrain
+    const driveSection = el("div", { className: "ba-garage-section" });
+    driveSection.appendChild(el("h3", { className: "ba-section-title" }, ["Aandrijving"]));
+    const driveGrid = el("div", { className: "ba-card-grid" });
+    for (const d of DRIVETRAINS) {
+      const isSelected = garageDraft.drivetrain === d.id;
+      const card = el("button", {
+        className: `ba-part-card${isSelected ? " is-selected" : ""}`,
+        onClick: () => { garageDraft.drivetrain = d.id; renderGarageTab(); playTap(); },
+      }, [
+        el("span", { className: "ba-part-name" }, [d.name]),
+        el("span", { className: "ba-part-desc" }, [d.description || ""]),
+        d.terrainResistances ? el("div", { className: "ba-terrain-tags" }, d.terrainResistances.map(t => el("span", { className: `ba-badge ba-badge-${t}` }, [t]))) : null,
+      ]);
+      driveGrid.appendChild(card);
+    }
+    driveSection.appendChild(driveGrid);
+    panel.appendChild(driveSection);
+
+    // Weapon
+    const weaponSection = el("div", { className: "ba-garage-section" });
+    weaponSection.appendChild(el("h3", { className: "ba-section-title" }, ["Wapen"]));
+    const weaponGrid = el("div", { className: "ba-card-grid" });
     for (const w of WEAPONS) {
+      const isSelected = garageDraft.weapon === w.id;
       const card = el("button", {
-        type: "button",
-        className: `ba-part-card${currentBot.weapon === w.id ? " selected" : ""}`,
-        "aria-label": w.name,
-      });
-      card.innerHTML = `<span class="ba-part-icon">${WEAPON_ICONS[w.id] || "⚡"}</span><span class="ba-part-name">${w.name}</span><span class="ba-part-desc">${w.description}</span>`;
-      card.addEventListener("click", () => {
-        currentBot.weapon = w.id;
-        roster = upsertBot(roster, currentBot);
-        saveRoster(roster);
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        playDrop();
-        haptic(12);
-      });
-      wpnGrid.appendChild(card);
+        className: `ba-part-card${isSelected ? " is-selected" : ""}`,
+        onClick: () => { garageDraft.weapon = w.id; renderGarageTab(); playTap(); },
+      }, [
+        el("span", { className: "ba-part-name" }, [w.name]),
+        el("span", { className: "ba-part-desc" }, [w.description || ""]),
+      ]);
+      weaponGrid.appendChild(card);
     }
-    garagePanel.appendChild(wpnGrid);
+    weaponSection.appendChild(weaponGrid);
+    panel.appendChild(weaponSection);
 
-    /* Module selector */
-    garagePanel.appendChild(el("h3", { className: "ba-panel-title" }, ["3. Kies Module"]));
-    const modGrid = el("div", { className: "ba-parts-grid" });
+    // Shield
+    const shieldSection = el("div", { className: "ba-garage-section" });
+    shieldSection.appendChild(el("h3", { className: "ba-section-title" }, ["Schild/Pantser"]));
+    const shieldGrid = el("div", { className: "ba-card-grid" });
+    for (const sh of SHIELDS) {
+      const isSelected = garageDraft.shield === sh.id;
+      const card = el("button", {
+        className: `ba-part-card${isSelected ? " is-selected" : ""}`,
+        onClick: () => { garageDraft.shield = sh.id; renderGarageTab(); playTap(); },
+      }, [
+        el("span", { className: "ba-part-name" }, [sh.name]),
+        el("span", { className: "ba-part-desc" }, [sh.description || ""]),
+      ]);
+      shieldGrid.appendChild(card);
+    }
+    shieldSection.appendChild(shieldGrid);
+    panel.appendChild(shieldSection);
+
+    // Module (Hulp-Actuator)
+    const moduleSection = el("div", { className: "ba-garage-section" });
+    moduleSection.appendChild(el("h3", { className: "ba-section-title" }, ["Hulp-Actuator"]));
+    const moduleGrid = el("div", { className: "ba-card-grid" });
     for (const m of MODULES) {
+      const isSelected = garageDraft.module === m.id;
       const card = el("button", {
-        type: "button",
-        className: `ba-part-card${currentBot.module === m.id ? " selected" : ""}`,
-        "aria-label": m.name,
-      });
-      card.innerHTML = `<span class="ba-part-icon">${MODULE_ICONS[m.id] || "⚙️"}</span><span class="ba-part-name">${m.name}</span><span class="ba-part-desc">${m.description}</span>`;
-      card.addEventListener("click", () => {
-        currentBot.module = m.id;
-        roster = upsertBot(roster, currentBot);
-        saveRoster(roster);
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        playDrop();
-        haptic(12);
-      });
-      modGrid.appendChild(card);
+        className: `ba-part-card${isSelected ? " is-selected" : ""}`,
+        onClick: () => { garageDraft.module = m.id; renderGarageTab(); playTap(); },
+      }, [
+        el("span", { className: "ba-part-name" }, [m.name]),
+        el("span", { className: "ba-part-desc" }, [m.description || ""]),
+      ]);
+      moduleGrid.appendChild(card);
     }
-    garagePanel.appendChild(modGrid);
+    moduleSection.appendChild(moduleGrid);
+    panel.appendChild(moduleSection);
 
-    /* 4. Custom Upgrade Points Tuner (5 points!) */
-    const upg = normalizeUpgrades(currentBot.upgrades);
-    const spent = upg.hp + upg.speed + upg.damage + upg.energy;
-    const left = Math.max(0, MAX_UPGRADE_POINTS - spent);
+    // Upgrade points
+    const upgradeSection = el("div", { className: "ba-garage-section" });
+    upgradeSection.appendChild(el("h3", { className: "ba-section-title" }, ["Upgrade-punten"]));
+    const upgrades = garageDraft.upgrades || { hp: 0, speed: 0, damage: 0, energy: 0 };
+    const totalSpent = (upgrades.hp || 0) + (upgrades.speed || 0) + (upgrades.damage || 0) + (upgrades.energy || 0);
+    upgradeSection.appendChild(el("p", { className: "ba-upgrade-info" }, [`Punten gebruikt: ${totalSpent}/${maxUpgradePts}`]));
 
-    garagePanel.appendChild(
-      el("div", { className: "ba-upg-header" }, [
-        el("h3", { className: "ba-panel-title", style: { margin: "0" } }, ["4. Upgrade Punten"]),
-        el("span", { className: "ba-upg-points" }, [`Punten over: ${left}/${MAX_UPGRADE_POINTS}`]),
-      ])
-    );
-
-    const upgGrid = el("div", { className: "ba-upg-grid" });
-    const upgDefs = [
-      ["hp", "❤️ HP"],
-      ["speed", "💨 Snelheid"],
-      ["damage", "💥 Schade"],
-      ["energy", "⚡ Energie"],
-    ];
-    for (const [key, label] of upgDefs) {
-      const minusBtn = el(
-        "button",
-        {
-          type: "button",
-          className: "ba-upg-btn",
-          disabled: upg[key] <= 0,
-          "aria-label": `Verlaag ${label}`,
-        },
-        ["−"]
-      );
-      minusBtn.addEventListener("click", () => {
-        if (upg[key] <= 0) return;
-        currentBot.upgrades = { ...upg, [key]: upg[key] - 1 };
-        roster = upsertBot(roster, currentBot);
-        saveRoster(roster);
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        playTap();
-        haptic(8);
-      });
-
-      const plusBtn = el(
-        "button",
-        {
-          type: "button",
-          className: "ba-upg-btn",
-          disabled: left <= 0,
-          "aria-label": `Verhoog ${label}`,
-        },
-        ["+"]
-      );
-      plusBtn.addEventListener("click", () => {
-        if (left <= 0) return;
-        currentBot.upgrades = { ...upg, [key]: upg[key] + 1 };
-        roster = upsertBot(roster, currentBot);
-        saveRoster(roster);
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        playDrop();
-        haptic(10);
-      });
-
-      upgGrid.appendChild(
-        el("div", { className: "ba-upg-card" }, [
-          el("span", { className: "ba-upg-label" }, [label]),
-          el("div", { className: "ba-upg-ctrl" }, [
-            minusBtn,
-            el("span", { className: "ba-upg-val" }, [String(upg[key])]),
-            plusBtn,
-          ]),
-        ])
-      );
+    for (const key of ["hp", "speed", "damage", "energy"]) {
+      const row = el("div", { className: "ba-upgrade-row" });
+      row.appendChild(el("span", { className: "ba-upgrade-label" }, [key.toUpperCase()]));
+      const minusBtn = el("button", { className: "ba-btn ba-btn-sm", onClick: () => adjustUpgrade(key, -1) }, ["−"]);
+      row.appendChild(minusBtn);
+      row.appendChild(el("span", { className: "ba-upgrade-val" }, [String(upgrades[key] || 0)]));
+      const plusBtn = el("button", { className: "ba-btn ba-btn-sm", onClick: () => adjustUpgrade(key, 1) }, ["+"]);
+      row.appendChild(plusBtn);
+      upgradeSection.appendChild(row);
     }
-    garagePanel.appendChild(upgGrid);
+    panel.appendChild(upgradeSection);
 
-    /* Live Stat Bars */
-    const stats = computeBotStats(currentBot);
-    garagePanel.appendChild(el("h3", { className: "ba-panel-title" }, ["Statistieken"]));
-    const statBars = el("div", { className: "ba-stat-bars" });
-    const statLabels = {
-      hp: ["HP", "#3d9a7a"],
-      speed: ["Snelheid", "#6eb5ff"],
-      firepower: ["Vuurkracht", "#f0b45a"],
-      range: ["Bereik", "#a78bfa"],
-      defense: ["Pantser", "#7dcea0"],
-    };
-    for (const [key, [label, col]] of Object.entries(statLabels)) {
-      const val = Math.round(stats[key] ?? 0);
-      statBars.appendChild(
-        el("div", { className: "ba-stat-bar-row" }, [
-          el("span", { className: "ba-stat-bar-label" }, [label]),
-          el("div", { className: "ba-stat-bar-track" }, [
-            el("div", {
-              className: "ba-stat-bar-fill",
-              style: { width: `${val}%`, backgroundColor: col },
-            }),
-          ]),
-          el("span", { className: "ba-stat-bar-val" }, [String(val)]),
-        ])
-      );
+    // Stat bars
+    const statSection = el("div", { className: "ba-garage-section" });
+    statSection.appendChild(el("h3", { className: "ba-section-title" }, ["Stats"]));
+    const stats = computeGarageStats(garageDraft);
+    for (const [label, value, max] of [["HP", stats.hp, 200], ["Snelheid", stats.speed, 10], ["Schade", stats.damage, 50], ["Energie", stats.energy, 200]]) {
+      const barRow = el("div", { className: "ba-stat-row" });
+      barRow.appendChild(el("span", { className: "ba-stat-label" }, [label]));
+      const bar = el("div", { className: "ba-bar ba-bar-stat" });
+      bar.appendChild(el("div", { className: "ba-bar-fill ba-bar-fill-stat", style: `width:${Math.min(100, value / max * 100)}%` }));
+      barRow.appendChild(bar);
+      barRow.appendChild(el("span", { className: "ba-stat-val" }, [String(Math.round(value))]));
+      statSection.appendChild(barRow);
     }
-    garagePanel.appendChild(statBars);
+    panel.appendChild(statSection);
 
-    /* Actions (including 1-tap Test in Arena!) */
-    const actions = el("div", { className: "ba-garage-actions" });
+    // Action buttons
+    const actionRow = el("div", { className: "ba-garage-actions" });
+    actionRow.appendChild(el("button", { className: "ba-btn ba-btn-primary", onClick: () => saveGarageBot() }, ["💾 Opslaan"]));
+    actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => testGarageBot() }, ["⚔️ Test in Arena"]));
+    actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => duplicateGarageBot() }, ["📋 Dupliceer"]));
+    actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => shareGarageCode() }, ["📤 Deel Code"]));
+    actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => importGarageCode() }, ["📥 Import Code"]));
+    actionRow.appendChild(el("button", { className: "ba-btn ba-btn-danger", onClick: () => deleteGarageBot() }, ["🗑 Verwijder"]));
+    actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => resetGarageBots() }, ["🔄 Starters"]));
+    panel.appendChild(actionRow);
+  }
 
-    const testBtn = el("button", { type: "button", className: "ba-btn primary small" }, [
-      "⚔️ Test in Arena",
-    ]);
-    testBtn.addEventListener("click", () => {
-      currentBot.name = nameInput.value.trim() || currentBot.name;
-      roster = upsertBot(roster, currentBot);
-      saveRoster(roster);
-      botAId = currentBot.id;
-      if (botBId === botAId) {
-        botBId = roster.find((b) => b.id !== botAId)?.id || botAId;
-      }
-      switchTab("arena");
-    });
+  function toggleSensor(sensorId) {
+    if (!garageDraft.sensors) garageDraft.sensors = [];
+    const idx = garageDraft.sensors.indexOf(sensorId);
+    if (idx >= 0) {
+      garageDraft.sensors.splice(idx, 1);
+    } else {
+      if (garageDraft.sensors.length >= MAX_SENSORS) { playError(); return; }
+      garageDraft.sensors.push(sensorId);
+    }
+    renderGarageTab();
+    playTap();
+  }
 
-    const saveBtn = el("button", { type: "button", className: "ba-btn secondary small" }, [
-      "💾 Opslaan",
-    ]);
-    saveBtn.addEventListener("click", () => {
-      currentBot.name = nameInput.value.trim() || currentBot.name;
-      roster = upsertBot(roster, currentBot);
-      saveRoster(roster);
-      buildGaragePanel();
-      garagePanel._onMount?.();
-      showToast(`${currentBot.name} opgeslagen!`);
-      playMatch();
-      haptic(15);
-    });
+  function adjustUpgrade(key, delta) {
+    if (!garageDraft.upgrades) garageDraft.upgrades = { hp: 0, speed: 0, damage: 0, energy: 0 };
+    const totalSpent = Object.values(garageDraft.upgrades).reduce((a, b) => a + b, 0);
+    const newVal = (garageDraft.upgrades[key] || 0) + delta;
+    if (newVal < 0) return;
+    if (delta > 0 && totalSpent >= maxUpgradePts) { playError(); return; }
+    garageDraft.upgrades[key] = newVal;
+    renderGarageTab();
+    playTap();
+  }
 
-    const dupBtn = el("button", { type: "button", className: "ba-btn secondary small" }, [
-      "📋 Dupliceer",
-    ]);
-    dupBtn.addEventListener("click", () => {
-      const next = duplicateBot(roster, currentBot.id);
-      if (next) {
-        roster = next;
-        saveRoster(roster);
-        garageEditId = roster[roster.length - 1].id;
-        buildGaragePanel();
-        garagePanel._onMount?.();
-        showToast("Bot gedupliceerd!");
-        playDrop();
-        haptic(12);
-      }
-    });
-
-    const delBtn = el(
-      "button",
-      { type: "button", className: "ba-btn danger small", disabled: roster.length <= 2 },
-      ["🗑 Verwijder"]
-    );
-    delBtn.addEventListener("click", () => {
-      const next = deleteBot(roster, currentBot.id);
-      if (!next) {
-        playError();
-        showToast("Minimaal 2 robots nodig.");
-        return;
-      }
-      roster = next;
-      saveRoster(roster);
-      ensureValidSelections();
-      buildGaragePanel();
-      garagePanel._onMount?.();
-      showToast("Bot verwijderd.");
-      playTap();
-      haptic(8);
-    });
-
-    const resetBtn = el(
-      "button",
-      {
-        type: "button",
-        className: "ba-btn secondary small",
-        style: { gridColumn: "1 / -1" },
-      },
-      ["🔄 Herstel Starter-bots"]
-    );
-    resetBtn.addEventListener("click", () => {
-      roster = resetRoster();
-      saveRoster(roster);
-      ensureValidSelections();
-      buildGaragePanel();
-      garagePanel._onMount?.();
-      showToast("Starter-bots hersteld!");
-      playMatch();
-      haptic(15);
-    });
-
-    actions.appendChild(testBtn);
-    actions.appendChild(saveBtn);
-    actions.appendChild(dupBtn);
-    actions.appendChild(delBtn);
-    actions.appendChild(resetBtn);
-    garagePanel.appendChild(actions);
-
-    garagePanel._onMount = () => {
-      previewRenderer = createBotPreviewRenderer(previewCanvas);
-      previewRenderer.setBot(currentBot);
+  function computeGarageStats(bot) {
+    const chassis = getChassis(bot.chassis);
+    const weapon = getWeapon(bot.weapon);
+    const upgrades = bot.upgrades || {};
+    return {
+      hp: (chassis?.hp || 100) + (upgrades.hp || 0) * 15,
+      speed: (chassis?.speed || 3) + (upgrades.speed || 0) * 0.5,
+      damage: (weapon?.damage || 10) + (upgrades.damage || 0) * 3,
+      energy: (chassis?.energy || 100) + (upgrades.energy || 0) * 10,
     };
   }
 
-  /* ── PROGRAMMA TAB ───────────────────────────────────────────── */
-  const progPanel = el("div", { className: "ba-panel ba-prog-panel" });
+  function updatePreview() { /* preview updates on next render */ }
 
-  function buildProgPanel() {
-    stopAnimations();
-    ensureValidSelections();
-    clear(progPanel);
-    const bot = roster.find((b) => b.id === progBotId) || roster[0];
+  function addNewBot() {
+    const newBot = {
+      id: uid(),
+      name: `Nieuwe Bot ${bots.length + 1}`,
+      chassis: "scout",
+      drivetrain: "wheels",
+      sensors: ["radar"],
+      weapon: "plasma",
+      shield: "energy_shield",
+      module: "turbo",
+      accentColor: "#6eb5ff",
+      upgrades: { hp: 0, speed: 0, damage: 0, energy: 0 },
+      program: [],
+    };
+    bots.push(newBot);
+    saveRoster(bots);
+    selectedBotId = newBot.id;
+    garageDraft = JSON.parse(JSON.stringify(newBot));
+    renderGarageTab();
+    playDrop();
+  }
 
-    const selRow = el("div", { className: "ba-garage-bar" });
-    const botSel = el("select", { "aria-label": "Kies robot om te programmeren" });
-    for (const b of roster) {
+  function saveGarageBot() {
+    if (!garageDraft.name?.trim()) { playError(); return; }
+    const validated = validateBotConfig(garageDraft);
+    bots = upsertBot(bots, validated);
+    saveRoster(bots);
+    selectedBotId = validated.id;
+    garageDraft = JSON.parse(JSON.stringify(validated));
+    renderGarageTab();
+    playWin();
+    haptic(10);
+  }
+
+  function testGarageBot() {
+    saveGarageBot();
+    arenaBotAId = selectedBotId;
+    arenaBotBId = bots.find(b => b.id !== selectedBotId)?.id || selectedBotId;
+    switchTab("arena");
+  }
+
+  function duplicateGarageBot() {
+    saveGarageBot();
+    const newBots = duplicateBot(bots, selectedBotId);
+    bots = newBots;
+    saveRoster(bots);
+    selectedBotId = bots[bots.length - 1].id;
+    garageDraft = JSON.parse(JSON.stringify(bots.find(b => b.id === selectedBotId)));
+    renderGarageTab();
+    playDrop();
+  }
+
+  function shareGarageCode() {
+    saveGarageBot();
+    const bot = bots.find(b => b.id === selectedBotId);
+    if (!bot) return;
+    const code = exportBotCode(bot);
+    navigator.clipboard?.writeText(code).then(() => {
+      alert("Bot-code gekopieerd! 📋");
+    }).catch(() => {
+      prompt("Kopieer deze code:", code);
+    });
+  }
+
+  function importGarageCode() {
+    const code = prompt("Plak bot-code:");
+    if (!code) return;
+    try {
+      const imported = importBotCode(code);
+      imported.id = uid(); // New ID to avoid conflicts
+      bots.push(imported);
+      saveRoster(bots);
+      selectedBotId = imported.id;
+      garageDraft = JSON.parse(JSON.stringify(imported));
+      renderGarageTab();
+      playWin();
+    } catch (e) {
+      playError();
+      alert("Ongeldige bot-code!");
+    }
+  }
+
+  function deleteGarageBot() {
+    if (bots.length <= 1) { playError(); return; }
+    if (!confirm(`Verwijder ${garageDraft.name}?`)) return;
+    bots = deleteBot(bots, selectedBotId);
+    saveRoster(bots);
+    selectedBotId = bots[0].id;
+    garageDraft = JSON.parse(JSON.stringify(bots[0]));
+    renderGarageTab();
+  }
+
+  function resetGarageBots() {
+    if (!confirm("Reset alle bots naar standaard?")) return;
+    bots = resetRoster();
+    saveRoster(bots);
+    selectedBotId = bots[0].id;
+    garageDraft = JSON.parse(JSON.stringify(bots[0]));
+    renderGarageTab();
+  }
+
+  // ─── Code Tab ───────────────────────────────────────────────────────────
+  function renderCodeTab() {
+    const panel = tabPanels.code;
+    clear(panel);
+    bots = loadRoster();
+    if (!bots.length) return;
+
+    const bot = bots.find(b => b.id === codeBotId) || bots[0];
+    codeBotId = bot.id;
+
+    // Bot selector
+    const selRow = el("div", { className: "ba-garage-selector" });
+    const botSel = el("select", { className: "ba-select ba-select-wide" });
+    for (const b of bots) {
       const opt = el("option", { value: b.id }, [b.name]);
-      if (b.id === bot?.id) opt.selected = true;
+      if (b.id === codeBotId) opt.selected = true;
       botSel.appendChild(opt);
     }
-    botSel.addEventListener("change", () => {
-      progBotId = botSel.value;
-      buildProgPanel();
-      playTap();
-      haptic(8);
-    });
+    botSel.addEventListener("change", () => { codeBotId = botSel.value; renderCodeTab(); playTap(); });
     selRow.appendChild(botSel);
-    progPanel.appendChild(selRow);
+    panel.appendChild(selRow);
 
-    if (!bot) return;
+    // Installed sensor/actuator pills
+    const pillsWrap = el("div", { className: "ba-pills-wrap" });
+    pillsWrap.appendChild(el("h4", {}, ["Geïnstalleerd:"]));
+    const pills = el("div", { className: "ba-pills" });
 
-    progPanel.appendChild(
-      el("p", { className: "ba-prog-hint" }, [
-        "Regels worden van boven naar beneden gecontroleerd. De eerste regel die klopt stuurt je robot aan!",
-      ])
-    );
-
-    progPanel.appendChild(el("h3", { className: "ba-panel-title" }, ["Tactiek Presets"]));
-    const presetGrid = el("div", { className: "ba-preset-grid" });
-    for (const p of PROGRAM_PRESETS) {
-      const card = el("button", {
-        type: "button",
-        className: "ba-preset-card",
-        "aria-label": p.name,
-      });
-      card.innerHTML = `<span class="ba-preset-name">${p.name}</span><span class="ba-preset-desc">${p.description}</span>`;
-      card.addEventListener("click", () => {
-        bot.program = p.rules.map((r) => ({ ...r }));
-        roster = upsertBot(roster, bot);
-        saveRoster(roster);
-        buildProgPanel();
-        showToast(`Preset "${p.name}" toegepast!`);
-        playMatch();
-        haptic(15);
-      });
-      presetGrid.appendChild(card);
+    // Sensor pills
+    for (const sId of bot.sensors || []) {
+      const s = getSensor(sId);
+      if (s) pills.appendChild(el("span", { className: "ba-pill ba-pill-sensor" }, [`📡 ${s.name}`]));
     }
-    progPanel.appendChild(presetGrid);
+    // Actuator pills
+    const w = getWeapon(bot.weapon);
+    if (w) pills.appendChild(el("span", { className: "ba-pill ba-pill-weapon" }, [`⚔️ ${w.name}`]));
+    const m = getModule(bot.module);
+    if (m) pills.appendChild(el("span", { className: "ba-pill ba-pill-module" }, [`🔧 ${m.name}`]));
+    const d = getDrivetrain(bot.drivetrain);
+    if (d) pills.appendChild(el("span", { className: "ba-pill ba-pill-drive" }, [`⚙️ ${d.name}`]));
 
-    progPanel.appendChild(
-      el("h3", { className: "ba-panel-title" }, ["Prioriteitsregels (ALS → DAN)"])
-    );
+    pillsWrap.appendChild(pills);
+    panel.appendChild(pillsWrap);
+
+    // Presets
+    const presetSection = el("div", { className: "ba-garage-section" });
+    presetSection.appendChild(el("h3", { className: "ba-section-title" }, ["Presets"]));
+    const presetGrid = el("div", { className: "ba-preset-grid" });
+    for (const preset of PROGRAM_PRESETS) {
+      presetGrid.appendChild(el("button", {
+        className: "ba-btn ba-btn-sm ba-preset-btn",
+        onClick: () => applyPreset(preset),
+      }, [preset.name || preset.id]));
+    }
+    presetSection.appendChild(presetGrid);
+    panel.appendChild(presetSection);
+
+    // Rule editor
+    const rules = sanitizeRules(bot.program || []);
     const ruleList = el("div", { className: "ba-rule-list" });
 
-    function renderRules() {
-      clear(ruleList);
-      const rules = bot.program || [];
-      if (rules.length === 0) {
-        ruleList.appendChild(
-          el("p", { className: "ba-prog-hint" }, [
-            "Nog geen regels — voeg er hieronder een toe of kies een preset.",
-          ])
-        );
-        return;
+    for (let i = 0; i < rules.length; i++) {
+      const rule = rules[i];
+      const condMeta = CONDITION_META[rule.condition] || {};
+      const actMeta = ACTION_META[rule.action] || {};
+      const unlocked = isRuleUnlocked(rule, bot);
+
+      const card = el("div", { className: `ba-rule-card${unlocked ? "" : " is-locked"}` });
+
+      // Priority badge
+      card.appendChild(el("span", { className: "ba-rule-priority" }, [`#${i + 1}`]));
+
+      // Condition dropdown
+      const condSel = el("select", { className: "ba-select ba-rule-sel" });
+      for (const cId of CONDITION_ORDER) {
+        const meta = CONDITION_META[cId];
+        if (!meta) continue;
+        const opt = el("option", { value: cId }, [meta.label || cId]);
+        if (cId === rule.condition) opt.selected = true;
+        condSel.appendChild(opt);
       }
-      rules.forEach((rule, idx) => {
-        const card = el("div", { className: "ba-rule-card" });
-        const text = el("div", { className: "ba-rule-text" });
-        text.innerHTML = `<span class="ba-rule-idx">#${idx + 1}</span> ALS <span class="ba-cond">${formatCondition(rule.condition)}</span><span class="ba-arrow">→</span>DAN <span class="ba-act">${formatAction(rule.action)}</span>`;
-        card.appendChild(text);
+      condSel.addEventListener("change", () => { rules[i].condition = condSel.value; saveCodeRules(bot, rules); });
+      card.appendChild(condSel);
 
-        const btns = el("div", { className: "ba-rule-btns" });
-        if (idx > 0) {
-          const upBtn = el(
-            "button",
-            { type: "button", className: "ba-rule-btn", "aria-label": "Omhoog" },
-            ["↑"]
-          );
-          upBtn.addEventListener("click", () => {
-            [rules[idx - 1], rules[idx]] = [rules[idx], rules[idx - 1]];
-            roster = upsertBot(roster, bot);
-            saveRoster(roster);
-            renderRules();
-            playTap();
-            haptic(8);
-          });
-          btns.appendChild(upBtn);
-        }
-        if (idx < rules.length - 1) {
-          const dnBtn = el(
-            "button",
-            { type: "button", className: "ba-rule-btn", "aria-label": "Omlaag" },
-            ["↓"]
-          );
-          dnBtn.addEventListener("click", () => {
-            [rules[idx + 1], rules[idx]] = [rules[idx], rules[idx + 1]];
-            roster = upsertBot(roster, bot);
-            saveRoster(roster);
-            renderRules();
-            playTap();
-            haptic(8);
-          });
-          btns.appendChild(dnBtn);
-        }
-        const delRuleBtn = el(
-          "button",
-          { type: "button", className: "ba-rule-btn del", "aria-label": "Verwijder regel" },
-          ["✕"]
-        );
-        delRuleBtn.addEventListener("click", () => {
-          rules.splice(idx, 1);
-          roster = upsertBot(roster, bot);
-          saveRoster(roster);
-          renderRules();
-          playTap();
-          haptic(8);
-        });
-        btns.appendChild(delRuleBtn);
+      // Arrow
+      card.appendChild(el("span", { className: "ba-rule-arrow" }, ["→"]));
 
-        card.appendChild(btns);
-        ruleList.appendChild(card);
-      });
-    }
-
-    renderRules();
-    progPanel.appendChild(ruleList);
-
-    const condSel = el("select", { className: "ba-cond-sel", "aria-label": "Conditie" });
-    for (const c of CONDITIONS) {
-      condSel.appendChild(el("option", { value: c }, [formatCondition(c)]));
-    }
-    const actSel = el("select", { className: "ba-act-sel", "aria-label": "Actie" });
-    for (const a of ACTIONS) {
-      actSel.appendChild(el("option", { value: a }, [formatAction(a)]));
-    }
-
-    const addBtn = el(
-      "button",
-      { type: "button", className: "ba-btn primary small ba-add-btn" },
-      ["+ Regel toevoegen"]
-    );
-    addBtn.addEventListener("click", () => {
-      if (!bot.program) bot.program = [];
-      bot.program.push({ condition: condSel.value, action: actSel.value });
-      roster = upsertBot(roster, bot);
-      saveRoster(roster);
-      renderRules();
-      showToast("Regel toegevoegd!");
-      playDrop();
-      haptic(12);
-    });
-
-    const testBtn = el(
-      "button",
-      { type: "button", className: "ba-btn secondary small ba-add-btn" },
-      ["⚔️ Test deze tactiek in Arena"]
-    );
-    testBtn.addEventListener("click", () => {
-      botAId = bot.id;
-      if (botBId === botAId) {
-        botBId = roster.find((b) => b.id !== botAId)?.id || botAId;
+      // Action dropdown
+      const actSel = el("select", { className: "ba-select ba-rule-sel" });
+      for (const aId of ACTION_ORDER) {
+        const meta = ACTION_META[aId];
+        if (!meta) continue;
+        const opt = el("option", { value: aId }, [meta.label || aId]);
+        if (aId === rule.action) opt.selected = true;
+        actSel.appendChild(opt);
       }
-      switchTab("arena");
-    });
+      actSel.addEventListener("change", () => { rules[i].action = actSel.value; saveCodeRules(bot, rules); });
+      card.appendChild(actSel);
 
-    progPanel.appendChild(
-      el("div", { className: "ba-add-rule" }, [
-        el("div", { className: "ba-add-selects" }, [condSel, actSel]),
-        addBtn,
-        testBtn,
-      ])
-    );
+      // Warning + Install button for locked rules
+      if (!unlocked) {
+        const warningWrap = el("div", { className: "ba-rule-warning" });
+        warningWrap.appendChild(el("span", { className: "ba-rule-warn-text" }, ["⚠️ Vereist sensor/onderdeel ontbreekt"]));
+
+        // Find what's missing and offer install
+        const missing = getMissingParts(rule, bot);
+        if (missing.length) {
+          warningWrap.appendChild(el("span", { className: "ba-missing-parts" }, [missing.map(m => m.name).join(", ")]));
+          warningWrap.appendChild(el("button", {
+            className: "ba-btn ba-btn-sm ba-btn-install",
+            onClick: () => installMissingParts(bot, missing),
+          }, ["Installeer"]));
+        }
+        card.appendChild(warningWrap);
+      }
+
+      // Delete button
+      card.appendChild(el("button", {
+        className: "ba-btn ba-btn-sm ba-btn-danger ba-rule-delete",
+        onClick: () => { rules.splice(i, 1); saveCodeRules(bot, rules); renderCodeTab(); },
+      }, ["✕"]));
+
+      ruleList.appendChild(card);
+    }
+
+    panel.appendChild(ruleList);
+
+    // Add rule button
+    panel.appendChild(el("button", {
+      className: "ba-btn ba-btn-primary ba-add-rule-btn",
+      onClick: () => { rules.push({ condition: CONDITION_ORDER[0], action: ACTION_ORDER[0] }); saveCodeRules(bot, rules); renderCodeTab(); },
+    }, ["+ Regel toevoegen"]));
+
+    // Test button
+    panel.appendChild(el("button", {
+      className: "ba-btn ba-btn-primary",
+      onClick: () => { saveCodeRules(bot, rules); testGarageBot(); switchTab("arena"); },
+    }, ["⚔️ Test tactiek in Arena"]));
   }
 
-  function renderActiveTab() {
-    clear(panels);
-    if (activeTab === "arena") {
-      buildArenaPanel();
-      panels.appendChild(arenaPanel);
-      arenaPanel._onMount?.();
-    } else if (activeTab === "garage") {
-      buildGaragePanel();
-      panels.appendChild(garagePanel);
-      garagePanel._onMount?.();
-    } else {
-      buildProgPanel();
-      panels.appendChild(progPanel);
-    }
+  function applyPreset(preset) {
+    const bot = bots.find(b => b.id === codeBotId);
+    if (!bot) return;
+    bot.program = sanitizeRules(preset.rules || preset.program || []);
+    saveRoster(bots);
+    renderCodeTab();
+    playDrop();
   }
 
-  renderActiveTab();
+  function saveCodeRules(bot, rules) {
+    bot.program = sanitizeRules(rules);
+    bots = upsertBot(bots, bot);
+    saveRoster(bots);
+  }
+
+  function getMissingParts(rule, bot) {
+    const missing = [];
+    const condMeta = CONDITION_META[rule.condition];
+    const actMeta = ACTION_META[rule.action];
+
+    // Check sensor requirement
+    if (condMeta?.requiresSensor && !(bot.sensors || []).includes(condMeta.requiresSensor)) {
+      const s = getSensor(condMeta.requiresSensor);
+      if (s) missing.push({ type: "sensor", id: s.id, name: s.name });
+    }
+
+    // Check action requirements
+    if (actMeta?.requiresModule && bot.module !== actMeta.requiresModule) {
+      const m = getModule(actMeta.requiresModule);
+      if (m) missing.push({ type: "module", id: m.id, name: m.name });
+    }
+    if (actMeta?.requiresDrivetrain && bot.drivetrain !== actMeta.requiresDrivetrain) {
+      const d = getDrivetrain(actMeta.requiresDrivetrain);
+      if (d) missing.push({ type: "drivetrain", id: d.id, name: d.name });
+    }
+
+    return missing;
+  }
+
+  function installMissingParts(bot, missing) {
+    for (const part of missing) {
+      if (part.type === "sensor") {
+        if (!bot.sensors) bot.sensors = [];
+        if (bot.sensors.length < MAX_SENSORS && !bot.sensors.includes(part.id)) {
+          bot.sensors.push(part.id);
+        }
+      } else if (part.type === "module") {
+        bot.module = part.id;
+      } else if (part.type === "drivetrain") {
+        bot.drivetrain = part.id;
+      }
+    }
+    bots = upsertBot(bots, bot);
+    saveRoster(bots);
+    renderCodeTab();
+    playWin();
+    haptic(10);
+  }
+
+  // ─── Initial render ─────────────────────────────────────────────────────
+  renderArenaTab();
 }
