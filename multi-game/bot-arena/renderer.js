@@ -392,44 +392,93 @@ function drawMines(ctx, mines, timeSec) {
 }
 
 /**
- * Draw arena power-ups (pickups).
+ * Draw arena power-ups (pickups) — v3: supply crates, battery cells & temp upgrade pods.
  */
 function drawPickups(ctx, pickups, timeSec) {
   for (const p of pickups) {
-    ctx.save();
-    // Floating bobbing
-    const bob = Math.sin(timeSec * 3 + p.x) * 5;
-    ctx.translate(p.x, p.y + bob);
-    
-    // Glowing hexagonal token
-    ctx.shadowColor = p.kind === 'medkit' ? '#3d9a7a' : p.kind === 'overdrive' ? '#f0b45a' : '#6eb5ff';
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = 'rgba(20, 30, 40, 0.8)';
-    ctx.strokeStyle = ctx.shadowColor;
-    ctx.lineWidth = 2;
-    
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const angle = (i * Math.PI) / 3;
-      const px = Math.cos(angle) * 14;
-      const py = Math.sin(angle) * 14;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    const bob = Math.sin(timeSec * 2.5 + p.x * 0.1) * 3;
+    const pulse = 0.7 + 0.3 * Math.sin(timeSec * 4 + p.y);
+
+    // Per-kind visual config (v3 supplies & temp upgrade pods)
+    let fill, glow, icon;
+    switch (p.kind) {
+      case "ammo_crate":   fill = "#f0b45a"; glow = "#ffd98a"; icon = "🔫"; break; // amber/gold military crate
+      case "battery_cell": fill = "#3ddbc4"; glow = "#7afce8"; icon = "🔋"; break; // glowing teal battery pack
+      case "rapid_fire":   fill = "#ff8a3d"; glow = "#ffb066"; icon = "🔥"; break; // fiery orange hex pod
+      case "heavy_armor":  fill = "#6ea8dc"; glow = "#9fd0ff"; icon = "🛡️"; break; // steel-blue hex pod
+      case "vampiric":     fill = "#d44a5a"; glow = "#ff7a8a"; icon = "🩸"; break; // crimson hex pod
+      case "medkit":       fill = "#5ad47a"; glow = "#8afca6"; icon = "+";    break;
+      case "overdrive":    fill = "#f0b45a"; glow = "#ffd98a"; icon = "⚡";   break;
+      case "shield_cell":  fill = "#6eb5ff"; glow = "#a8d4ff"; icon = "🛡️";  break;
+      default:             fill = "#e8ecf4"; glow = "#ffffff"; icon = "?";    break;
     }
-    ctx.closePath();
+
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+
+    // Glow aura
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+    grad.addColorStop(0, glow + "cc");
+    grad.addColorStop(1, glow + "00");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    
-    // Icon
-    ctx.fillStyle = '#fff';
-    ctx.font = '14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    let icon = '+';
-    if (p.kind === 'overdrive') icon = '⚡';
-    if (p.kind === 'shield_cell') icon = '🛡️'; // Fallback to text shield if emoji fails in canvas, but task asks for emoji.
-    ctx.fillText(icon, 0, 0);
-    
+
+    // Supply crates render as boxes; temp upgrades & tactical pickups as hex pods
+    if (p.kind === "ammo_crate" || p.kind === "battery_cell") {
+      const bw = 20, bh = 16;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 8 * pulse;
+      ctx.beginPath();
+      if (ctx.roundRect) { ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 3); }
+      else { ctx.rect(-bw / 2, -bh / 2, bw, bh); }
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      if (p.kind === "ammo_crate") {
+        ctx.strokeStyle = "#8a5a1a";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-bw / 2 + 3, -bh / 2);
+        ctx.lineTo(-bw / 2 + 3, bh / 2);
+        ctx.moveTo(bw / 2 - 3, -bh / 2);
+        ctx.lineTo(bw / 2 - 3, bh / 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = glow;
+        ctx.fillRect(-3, -bh / 2 - 4, 6, 4);
+      }
+    } else {
+      // Hex pod for tactical/temp upgrades
+      const r = 15;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i + Math.PI / 6;
+        const px = Math.cos(a) * r, py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 10 * pulse;
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Icon glyph
+    ctx.fillStyle = "#1a1f2e";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(icon, 0, 1);
+
     ctx.restore();
   }
 }
@@ -611,35 +660,218 @@ export function createArenaRenderer(canvas) {
       ctx.restore();
     }
 
-    // 3. Beveled metallic obstacles
+    // 3. Obstacles — kind-aware rendering (v3: cover, destructible, reflector)
     for (const obs of sim.obstacles || []) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetX = 4;
-      ctx.shadowOffsetY = 5;
-      if (obs.r !== undefined) {
-        const grad = ctx.createRadialGradient(obs.x - obs.r * 0.3, obs.y - obs.r * 0.3, 0, obs.x, obs.y, obs.r);
-        grad.addColorStop(0, '#6a7899');
-        grad.addColorStop(1, '#262e42');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(200,220,255,0.22)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+      if (obs.destroyed) continue; // Skip destroyed obstacles!
+
+      const kind = obs.kind || 'cover';
+
+      if (kind === 'destructible') {
+        // Destructible barricade: hazard stripes, crack lines as HP drops, mini HP bar
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetX = 3;
+        ctx.shadowOffsetY = 4;
+
+        const hpRatio = (obs.maxHp && obs.hp !== undefined) ? Math.max(0, obs.hp / obs.maxHp) : 1;
+        const damage = 1 - hpRatio;
+
+        if (obs.r !== undefined) {
+          // Circle barricade
+          const grad = ctx.createRadialGradient(obs.x - obs.r * 0.3, obs.y - obs.r * 0.3, 0, obs.x, obs.y, obs.r);
+          grad.addColorStop(0, '#8a7a50');
+          grad.addColorStop(1, '#4a3d20');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,200,60,0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Hazard stripes (diagonal yellow/black)
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = `rgba(240,180,90,${0.5 + damage * 0.3})`;
+          ctx.lineWidth = 3;
+          for (let i = -obs.r * 2; i < obs.r * 2; i += 10) {
+            ctx.beginPath();
+            ctx.moveTo(obs.x + i, obs.y - obs.r);
+            ctx.lineTo(obs.x + i + obs.r * 2, obs.y + obs.r);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Crack lines proportional to damage
+          if (damage > 0.15) {
+            ctx.strokeStyle = `rgba(30,20,10,${0.6 + damage * 0.4})`;
+            ctx.lineWidth = 1.5;
+            const numCracks = Math.ceil(damage * 5);
+            for (let c = 0; c < numCracks; c++) {
+              const a1 = (c / numCracks) * Math.PI * 2 + 0.3;
+              ctx.beginPath();
+              ctx.moveTo(obs.x, obs.y);
+              const mx = obs.x + Math.cos(a1) * obs.r * 0.5;
+              const my = obs.y + Math.sin(a1) * obs.r * 0.5;
+              ctx.lineTo(mx, my);
+              ctx.lineTo(mx + Math.cos(a1 + 0.5) * obs.r * 0.4, my + Math.sin(a1 + 0.5) * obs.r * 0.4);
+              ctx.stroke();
+            }
+          }
+        } else {
+          // Rect barricade
+          const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x + obs.w, obs.y + obs.h);
+          grad.addColorStop(0, '#8a7a50');
+          grad.addColorStop(1, '#4a3d20');
+          ctx.fillStyle = grad;
+          ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+          ctx.strokeStyle = 'rgba(255,200,60,0.35)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+
+          // Hazard stripes
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(obs.x, obs.y, obs.w, obs.h);
+          ctx.clip();
+          ctx.strokeStyle = `rgba(240,180,90,${0.5 + damage * 0.3})`;
+          ctx.lineWidth = 3;
+          const maxDim = Math.max(obs.w, obs.h) * 2;
+          for (let i = -maxDim; i < maxDim; i += 10) {
+            ctx.beginPath();
+            ctx.moveTo(obs.x + i, obs.y);
+            ctx.lineTo(obs.x + i + obs.h, obs.y + obs.h);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Crack lines
+          if (damage > 0.15) {
+            ctx.strokeStyle = `rgba(30,20,10,${0.6 + damage * 0.4})`;
+            ctx.lineWidth = 1.5;
+            const cx = obs.x + obs.w / 2, cy = obs.y + obs.h / 2;
+            const numCracks = Math.ceil(damage * 5);
+            for (let c = 0; c < numCracks; c++) {
+              const a1 = (c / numCracks) * Math.PI * 2 + 0.3;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              const mx = cx + Math.cos(a1) * Math.min(obs.w, obs.h) * 0.4;
+              const my = cy + Math.sin(a1) * Math.min(obs.w, obs.h) * 0.4;
+              ctx.lineTo(mx, my);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Mini HP bar when damaged
+        if (hpRatio < 1) {
+          const barW = obs.r ? obs.r * 2 : obs.w;
+          const barX = obs.r ? obs.x - obs.r : obs.x;
+          const barY = obs.r ? obs.y - obs.r - 8 : obs.y - 8;
+          ctx.fillStyle = 'rgba(0,0,0,0.6)';
+          ctx.fillRect(barX, barY, barW, 4);
+          const hpColor = hpRatio > 0.5 ? '#5ad47a' : hpRatio > 0.25 ? '#f0b45a' : '#d46a6a';
+          ctx.fillStyle = hpColor;
+          ctx.fillRect(barX, barY, barW * hpRatio, 4);
+        }
+
+        ctx.restore();
+
+      } else if (kind === 'reflector') {
+        // Reflector pillar: glowing crystalline cyan-violet facet borders
+        ctx.save();
+        const pulse = 0.7 + 0.3 * Math.sin(nowSec * 3 + obs.x * 0.05);
+
+        if (obs.r !== undefined) {
+          const grad = ctx.createRadialGradient(obs.x, obs.y, 0, obs.x, obs.y, obs.r);
+          grad.addColorStop(0, `rgba(110,235,210,${0.6 * pulse})`);
+          grad.addColorStop(0.6, `rgba(140,180,255,${0.4 * pulse})`);
+          grad.addColorStop(1, `rgba(179,136,255,${0.3 * pulse})`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Glowing crystal edge
+          ctx.shadowColor = `rgba(110,235,210,${0.8 * pulse})`;
+          ctx.shadowBlur = 14;
+          ctx.strokeStyle = `rgba(179,136,255,${0.7 * pulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          // Facet lines
+          ctx.strokeStyle = `rgba(200,240,255,${0.3 * pulse})`;
+          ctx.lineWidth = 1;
+          for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i;
+            ctx.beginPath();
+            ctx.moveTo(obs.x, obs.y);
+            ctx.lineTo(obs.x + Math.cos(a) * obs.r, obs.y + Math.sin(a) * obs.r);
+            ctx.stroke();
+          }
+        } else {
+          const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x + obs.w, obs.y + obs.h);
+          grad.addColorStop(0, `rgba(110,235,210,${0.6 * pulse})`);
+          grad.addColorStop(0.5, `rgba(140,180,255,${0.5 * pulse})`);
+          grad.addColorStop(1, `rgba(179,136,255,${0.6 * pulse})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+
+          // Glowing crystal edge
+          ctx.shadowColor = `rgba(110,235,210,${0.8 * pulse})`;
+          ctx.shadowBlur = 14;
+          ctx.strokeStyle = `rgba(179,136,255,${0.7 * pulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+          ctx.shadowBlur = 0;
+
+          // Facet lines inside rect
+          ctx.strokeStyle = `rgba(200,240,255,${0.3 * pulse})`;
+          ctx.lineWidth = 1;
+          const cx = obs.x + obs.w / 2, cy = obs.y + obs.h / 2;
+          for (let i = 0; i < 4; i++) {
+            const a = (Math.PI / 2) * i + Math.PI / 4;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(a) * Math.max(obs.w, obs.h), cy + Math.sin(a) * Math.max(obs.w, obs.h));
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+
       } else {
-        const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x + obs.w, obs.y + obs.h);
-        grad.addColorStop(0, '#627091');
-        grad.addColorStop(1, '#252d40');
-        ctx.fillStyle = grad;
-        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-        ctx.strokeStyle = 'rgba(200,220,255,0.22)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        // Default 'cover' — original metallic beveled rendering
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.55)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetX = 4;
+        ctx.shadowOffsetY = 5;
+        if (obs.r !== undefined) {
+          const grad = ctx.createRadialGradient(obs.x - obs.r * 0.3, obs.y - obs.r * 0.3, 0, obs.x, obs.y, obs.r);
+          grad.addColorStop(0, '#6a7899');
+          grad.addColorStop(1, '#262e42');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(200,220,255,0.22)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else {
+          const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x + obs.w, obs.y + obs.h);
+          grad.addColorStop(0, '#627091');
+          grad.addColorStop(1, '#252d40');
+          ctx.fillStyle = grad;
+          ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+          ctx.strokeStyle = 'rgba(200,220,255,0.22)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // 4. Mines & Pickups (New layers)
@@ -746,7 +978,96 @@ export function createArenaRenderer(canvas) {
       ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
       ctx.fillStyle = hpPct > 0.5 ? '#3d9a7a' : hpPct > 0.25 ? '#f0b45a' : '#ef5350';
       ctx.fillRect(bx, by, barW * hpPct, barH);
-      
+
+      // v3: Temp Upgrade rings/badges around bots
+      if (bot.tempUpgrades) {
+        const tu = bot.tempUpgrades;
+        // rapid_fire: orange spark ring
+        if (tu.rapid_fire > 0) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(255,138,61,${0.6 + 0.3 * Math.sin(nowSec * 8)})`;
+          ctx.lineWidth = 3;
+          ctx.shadowColor = '#ff8a3d';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(bot.x, bot.y, bot.radius + 12, 0, Math.PI * 2);
+          ctx.stroke();
+          // Spark particles
+          for (let s = 0; s < 4; s++) {
+            const sa = nowSec * 5 + (Math.PI / 2) * s;
+            const sx = bot.x + Math.cos(sa) * (bot.radius + 14);
+            const sy = bot.y + Math.sin(sa) * (bot.radius + 14);
+            ctx.fillStyle = '#ffb066';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        // heavy_armor: thick cyan shield-plate ring
+        if (tu.heavy_armor > 0) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(110,235,210,${0.5 + 0.2 * Math.sin(nowSec * 4)})`;
+          ctx.lineWidth = 5;
+          ctx.shadowColor = '#6eebd2';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(bot.x, bot.y, bot.radius + 16, 0, Math.PI * 2);
+          ctx.stroke();
+          // Plate segments
+          for (let p = 0; p < 6; p++) {
+            const pa = (Math.PI / 3) * p + nowSec * 0.5;
+            const px = bot.x + Math.cos(pa) * (bot.radius + 16);
+            const py = bot.y + Math.sin(pa) * (bot.radius + 16);
+            ctx.fillStyle = '#9ffce8';
+            ctx.beginPath();
+            ctx.arc(px, py, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        // vampiric: crimson glow aura
+        if (tu.vampiric > 0) {
+          ctx.save();
+          const vGrad = ctx.createRadialGradient(bot.x, bot.y, bot.radius * 0.5, bot.x, bot.y, bot.radius + 20);
+          vGrad.addColorStop(0, `rgba(212,74,90,${0.15 + 0.1 * Math.sin(nowSec * 3)})`);
+          vGrad.addColorStop(1, 'rgba(212,74,90,0)');
+          ctx.fillStyle = vGrad;
+          ctx.beginPath();
+          ctx.arc(bot.x, bot.y, bot.radius + 20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255,122,138,${0.4 + 0.2 * Math.sin(nowSec * 5)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bot.x, bot.y, bot.radius + 10, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // v3: Ammo empty badge "⚠️ LEEG" above bot
+      if (bot.maxAmmo !== null && bot.ammo <= 0) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(212,106,106,0.9)';
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('⚠️ LEEG', bot.x, by - 4);
+        ctx.restore();
+      }
+
+      // v3: Low battery pulsing icon
+      if (bot.lowBattery) {
+        ctx.save();
+        const bPulse = 0.6 + 0.4 * Math.sin(nowSec * 6);
+        ctx.fillStyle = `rgba(61,219,196,${bPulse})`;
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('🔋!', bot.x + bot.radius + 4, by - 2);
+        ctx.restore();
+      }
+
       // Sensor Overlay (New)
       if (showSensors) {
          const enemy = sim.bots.find(b => b.id !== bot.id && b.hp > 0);
