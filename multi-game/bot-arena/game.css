@@ -390,7 +390,7 @@
 }
 
 .ba-canvas-wrap {
-  max-width: min(100%, 340px, calc(100dvh - 250px));
+  max-width: min(100%, 336px, calc(100dvh - 275px));
   margin: 0 auto;
   aspect-ratio: 1;
   border-radius: var(--ba-radius);
@@ -1035,4 +1035,43 @@
   .ba-canvas-wrap {
     max-width: min(100%, 380px, calc(100dvh - 250px));
   }
+}
+
+
+/* ─── Bot Arena 2.0 Polish Additions ────────────────────────────────────── */
+.ba-rule-sensor-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(110, 181, 255, 0.15);
+  color: var(--ba-x);
+  border: 1px solid rgba(110, 181, 255, 0.3);
+  white-space: nowrap;
+}
+
+.ba-rule-sensor-badge.is-missing {
+  background: rgba(240, 180, 90, 0.18);
+  color: var(--ba-o);
+  border-color: rgba(240, 180, 90, 0.45);
+}
+
+.ba-modal-sub {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--ba-muted);
+  text-align: center;
+}
+
+.ba-boss-award {
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--ba-radius-sm);
+  background: rgba(61, 154, 122, 0.2);
+  border: 1px solid rgba(61, 154, 122, 0.5);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
 }

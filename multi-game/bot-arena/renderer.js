@@ -45,6 +45,55 @@ export function preloadAllAssets() {
 }
 
 /**
+ * Draw active utility module aura around bot (shield, turbo, repair, emp, mine).
+ */
+function drawModuleAura(ctx, moduleId, radius, timeSec, accent = '#6eb5ff') {
+  if (!moduleId) return;
+  ctx.save();
+  if (moduleId === 'shield') {
+    const pulse = 0.7 + Math.sin(timeSec * 8) * 0.25;
+    ctx.strokeStyle = `rgba(110, 181, 255, ${pulse})`;
+    ctx.fillStyle = 'rgba(110, 181, 255, 0.16)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (moduleId === 'turbo') {
+    ctx.strokeStyle = 'rgba(240, 180, 90, 0.85)';
+    ctx.lineWidth = 2.5;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 7, radius + 4);
+      ctx.lineTo(i * 9, radius + 15 + Math.sin(timeSec * 25 + i) * 4);
+      ctx.stroke();
+    }
+  } else if (moduleId === 'repair') {
+    const pulse = 0.55 + Math.sin(timeSec * 6) * 0.3;
+    ctx.strokeStyle = `rgba(61, 154, 122, ${pulse})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 9, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (moduleId === 'emp') {
+    ctx.strokeStyle = 'rgba(179, 136, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 10, timeSec * 4, timeSec * 4 + Math.PI * 1.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (moduleId === 'mine') {
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.arc(0, radius + 7, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
  * Draw mounted weapon overlay in bot-local coordinates (facing UP = -Y).
  */
 function drawMountedWeapon(ctx, weaponId, radius, timeSec, firing) {
@@ -711,7 +760,7 @@ export function createArenaRenderer(canvas) {
       ctx.translate(p.x, p.y);
       const ang = Math.atan2(p.vy, p.vx);
       ctx.rotate(ang);
-      if (p.splash > 0) {
+      if (p.splashRadius > 0 || p.splash > 0) {
         ctx.fillStyle = 'rgba(255, 160, 80, 0.55)';
         ctx.beginPath();
         ctx.arc(-16, 0, 7, 0, Math.PI * 2);
@@ -838,6 +887,7 @@ export function createArenaRenderer(canvas) {
 
   return {
     draw,
+    render: draw,
     preloadAssets: preloadAllAssets,
     resize,
     destroy() {
