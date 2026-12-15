@@ -292,6 +292,8 @@ export const DRIVETRAINS = [
     iceGrip: 0.45,
     mudResist: 0.15,
     lavaResist: 0,
+    canReverse: false,
+    canStrafe: false,
     canDash: false,
     cost: 8,
   },
@@ -305,8 +307,26 @@ export const DRIVETRAINS = [
     mudResist: 0.95,
     lavaResist: 0.1,
     armorBonus: 2,
+    canReverse: true,
+    canStrafe: false,
     canDash: false,
     cost: 14,
+  },
+  {
+    id: 'jumpjets',
+    name: 'Spring-Poten',
+    description: 'Kan over hindernissen en heeft een dash-vaardigheid.',
+    speedMult: 1.0,
+    turnMult: 1.05,
+    iceGrip: 0.7,
+    mudResist: 0.6,
+    lavaResist: 0.2,
+    canReverse: false,
+    canStrafe: false,
+    canDash: true,
+    dashCooldown: 4.5,
+    dashDistance: 115,
+    cost: 16,
   },
   {
     id: 'hover',
@@ -318,24 +338,44 @@ export const DRIVETRAINS = [
     mudResist: 1.0,
     lavaResist: 0.65,
     armorBonus: -1,
+    canReverse: true,
+    canStrafe: true,
     canDash: false,
-    cost: 18,
-  },
-  {
-    id: 'jumpjets',
-    name: 'Spring-Poten',
-    description: 'Kan over hindernissen en heeft een dash-vaardigheid.',
-    speedMult: 1.0,
-    turnMult: 1.05,
-    iceGrip: 0.7,
-    mudResist: 0.6,
-    lavaResist: 0.2,
-    canDash: true,
-    dashCooldown: 4.5,
-    dashDistance: 115,
-    cost: 16,
+    cost: 22,
   },
 ];
+
+export const MOBILITY_EXTRAS = [
+  { id: 'reverse_gear', name: 'Achteruit-Versnelling', description: 'Maakt achteruit rijden mogelijk met elke aandrijving.', cost: 6, grants: 'canReverse' },
+  { id: 'strafe_thrusters', name: 'Zij-Thrusters', description: 'Maakt zijwaarts bewegen (strafe) mogelijk tijdens het richten.', cost: 10, grants: 'canStrafe' },
+];
+
+export function getMobilityExtra(id) {
+  return MOBILITY_EXTRAS.find((e) => e.id === id) || null;
+}
+
+/**
+ * Compute effective mobility capabilities for a bot config.
+ * Merges drivetrain base capabilities with purchased mobility extras.
+ * @param {{drivetrain?: string, mobilityExtras?: string[]}} botConfig
+ * @returns {{ canReverse: boolean, canStrafe: boolean, canDash: boolean }}
+ */
+export function getBotMobility(botConfig) {
+  const dt = getDrivetrain(botConfig?.drivetrain);
+  let canReverse = dt?.canReverse || false;
+  let canStrafe = dt?.canStrafe || false;
+  let canDash = dt?.canDash || false;
+
+  if (Array.isArray(botConfig?.mobilityExtras)) {
+    for (const extraId of botConfig.mobilityExtras) {
+      const extra = getMobilityExtra(extraId);
+      if (extra && extra.grants === 'canReverse') canReverse = true;
+      if (extra && extra.grants === 'canStrafe') canStrafe = true;
+    }
+  }
+
+  return { canReverse, canStrafe, canDash };
+}
 
 export function getDrivetrain(id) {
   return DRIVETRAINS.find((d) => d.id === id) || null;
@@ -420,6 +460,10 @@ export function normalizeBotHardware(raw) {
   const drivetrain = getDrivetrain(raw.drivetrain) ? raw.drivetrain : 'wheels';
   const shield = getShield(raw.shield) ? raw.shield : 'energy_shield';
 
+  const mobilityExtras = Array.isArray(raw.mobilityExtras)
+    ? raw.mobilityExtras.filter((id) => MOBILITY_EXTRAS.some((e) => e.id === id))
+    : [];
+
   return {
     id: raw.id || `bot-${Math.random().toString(36).slice(2, 9)}`,
     name: typeof raw.name === 'string' ? raw.name : 'Nieuwe Bot',
@@ -429,6 +473,7 @@ export function normalizeBotHardware(raw) {
     weapon,
     shield,
     module,
+    mobilityExtras,
     accentColor: raw.accentColor || '#3d9a7a',
     upgrades: normalizeUpgrades(raw.upgrades),
     program: Array.isArray(raw.program) ? raw.program : [],
@@ -501,7 +546,7 @@ export function calculateBotCost(botConfig) {
   const module = getModule(botConfig.module);
 
   if (!chassis || !weapon || !drivetrain || !shield || !module) {
-    return { total: 0, breakdown: { chassis: 0, drivetrain: 0, weapon: 0, shield: 0, module: 0, sensors: 0, upgrades: 0 } };
+    return { total: 0, breakdown: { chassis: 0, drivetrain: 0, weapon: 0, shield: 0, module: 0, sensors: 0, upgrades: 0, mobilityExtras: 0 } };
   }
 
   const chassisCost = chassis.cost || 0;
@@ -525,7 +570,15 @@ export function calculateBotCost(botConfig) {
     upgradesCost = totalPoints * UPGRADE_POINT_COST;
   }
 
-  const total = chassisCost + drivetrainCost + weaponCost + shieldCost + moduleCost + sensorsCost + upgradesCost;
+  let mobilityExtrasCost = 0;
+  if (Array.isArray(botConfig.mobilityExtras)) {
+    for (const extraId of botConfig.mobilityExtras) {
+      const extra = getMobilityExtra(extraId);
+      if (extra && extra.cost) mobilityExtrasCost += extra.cost;
+    }
+  }
+
+  const total = chassisCost + drivetrainCost + weaponCost + shieldCost + moduleCost + sensorsCost + upgradesCost + mobilityExtrasCost;
 
   return {
     total,
@@ -537,6 +590,7 @@ export function calculateBotCost(botConfig) {
       module: moduleCost,
       sensors: sensorsCost,
       upgrades: upgradesCost,
+      mobilityExtras: mobilityExtrasCost,
     },
   };
 }
@@ -588,6 +642,23 @@ export function autoFitBudget(botConfig, maxBudget = BASE_BOT_BUDGET) {
       }
       if (maxIdx >= 0) {
         out.sensors.splice(maxIdx, 1);
+        continue;
+      }
+    }
+
+    // Step 1b: Remove expensive mobility extras (most expensive first)
+    if (Array.isArray(out.mobilityExtras) && out.mobilityExtras.length > 0) {
+      let maxCost = -1;
+      let maxIdx = -1;
+      for (let i = 0; i < out.mobilityExtras.length; i++) {
+        const extra = getMobilityExtra(out.mobilityExtras[i]);
+        if (extra && extra.cost > maxCost) {
+          maxCost = extra.cost;
+          maxIdx = i;
+        }
+      }
+      if (maxIdx >= 0) {
+        out.mobilityExtras.splice(maxIdx, 1);
         continue;
       }
     }

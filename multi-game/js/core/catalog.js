@@ -48,7 +48,7 @@ export const GAMES = [
     image: "bot-arena/assets/cover.jpg",
     minPlayers: 1,
     maxPlayers: 1,
-    blurb: 'Bouw je droomrobot binnen het bouwbudget, beheer munitie & batterij, verwoest obstakels en pak tijdelijke upgrades — strijd door 6 terrein-arena\'s en versla 10 bazen in het kampioenschap!',
+    blurb: 'Bouw je droomrobot binnen het bouwbudget, uitgerust met zichtkegels & radar om vijanden te vinden achter obstakels! Koop achteruit- en zijwaartse-upgrades voor realistische besturing. Beheer munitie & batterij, verken 6 terrein-arena\'s vol obstakels en versla 10 bazen in het kampioenschap!',
     tags: ["arena", "solo", "tactisch"],
   },
   {

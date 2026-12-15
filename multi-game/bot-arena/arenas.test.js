@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { ARENAS, getArena, ARENA_SIZE, getTerrainEffectsAt, cloneArenaObstacles } from './arenas.js';
 
@@ -251,16 +252,16 @@ describe('arenas.js', () => {
   });
 
   describe('terrain-specific arena checks', () => {
-    it('colosseum should have 2 boost lanes and 4 pillars', () => {
+    it('colosseum should have 2 boost lanes and 8 obstacles', () => {
       const colosseum = getArena('colosseum');
-      assert.equal(colosseum.obstacles.length, 4);
+      assert.equal(colosseum.obstacles.length, 8);
       const boosts = colosseum.terrains.filter((t) => t.kind === 'boost');
       assert.equal(boosts.length, 2);
     });
 
     it('lava should have central lava pit and corner pillars', () => {
       const lava = getArena('lava');
-      assert.equal(lava.obstacles.length, 4);
+      assert.equal(lava.obstacles.length, 6);
       const lavaTerrain = lava.terrains.find((t) => t.kind === 'lava');
       assert.ok(lavaTerrain);
       assert.equal(lavaTerrain.r, 92);
@@ -269,7 +270,7 @@ describe('arenas.js', () => {
 
     it('neon should have labyrinth walls and 2 energy pads', () => {
       const neon = getArena('neon');
-      assert.ok(neon.obstacles.length >= 6);
+      assert.ok(neon.obstacles.length === 10);
       const energyPads = neon.terrains.filter((t) => t.kind === 'energy');
       assert.equal(energyPads.length, 2);
     });
@@ -287,7 +288,7 @@ describe('arenas.js', () => {
       const ice = getArena('ice');
       const iceSheets = ice.terrains.filter((t) => t.kind === 'ice');
       assert.ok(iceSheets.length >= 2);
-      assert.equal(ice.obstacles.length, 4);
+      assert.equal(ice.obstacles.length, 8);
       const boostBridge = ice.terrains.find((t) => t.kind === 'boost');
       assert.ok(boostBridge);
     });
@@ -296,7 +297,7 @@ describe('arenas.js', () => {
       const swamp = getArena('swamp');
       const mudPools = swamp.terrains.filter((t) => t.kind === 'mud');
       assert.equal(mudPools.length, 3);
-      assert.equal(swamp.obstacles.length, 4);
+      assert.equal(swamp.obstacles.length, 8);
       const energyPad = swamp.terrains.find((t) => t.kind === 'energy');
       assert.ok(energyPad);
     });
@@ -304,7 +305,8 @@ describe('arenas.js', () => {
 
   describe('asset files exist', () => {
     it('all 6 arena floor assets should exist on disk', () => {
-      const assetDir = path.join(process.cwd(), 'bot-arena', 'assets');
+      const thisFile = fileURLToPath(import.meta.url);
+      const assetDir = path.join(path.dirname(thisFile), 'assets');
       ARENAS.forEach((arena) => {
         const filename = path.basename(arena.floor);
         const filePath = path.join(assetDir, filename);
@@ -345,50 +347,52 @@ describe('arenas.js', () => {
       });
     });
 
-    it('colosseum should have 2 cover and 2 destructible', () => {
+    it('colosseum should have 4 cover and 4 destructible', () => {
       const colosseum = getArena('colosseum');
       const covers = colosseum.obstacles.filter(obs => obs.kind === 'cover');
       const destructibles = colosseum.obstacles.filter(obs => obs.kind === 'destructible');
-      assert.equal(covers.length, 2);
-      assert.equal(destructibles.length, 2);
+      assert.equal(covers.length, 4);
+      assert.equal(destructibles.length, 4);
     });
 
-    it('lava should have 2 cover and 2 destructible', () => {
+    it('lava should have 4 cover and 2 destructible', () => {
       const lava = getArena('lava');
       const covers = lava.obstacles.filter(obs => obs.kind === 'cover');
       const destructibles = lava.obstacles.filter(obs => obs.kind === 'destructible');
-      assert.equal(covers.length, 2);
+      assert.equal(covers.length, 4);
       assert.equal(destructibles.length, 2);
     });
 
-    it('neon should have 4 cover and 2 reflector', () => {
+    it('neon should have 6 cover and 4 reflector', () => {
       const neon = getArena('neon');
       const covers = neon.obstacles.filter(obs => obs.kind === 'cover');
       const reflectors = neon.obstacles.filter(obs => obs.kind === 'reflector');
+      assert.equal(covers.length, 6);
+      assert.equal(reflectors.length, 4);
+    });
+
+    it('dome should have 4 cover and 2 reflector', () => {
+      const dome = getArena('dome');
+      const covers = dome.obstacles.filter(obs => obs.kind === 'cover');
+      const reflectors = dome.obstacles.filter(obs => obs.kind === 'reflector');
       assert.equal(covers.length, 4);
       assert.equal(reflectors.length, 2);
     });
 
-    it('dome should have 2 reflector', () => {
-      const dome = getArena('dome');
-      const reflectors = dome.obstacles.filter(obs => obs.kind === 'reflector');
-      assert.equal(reflectors.length, 2);
-    });
-
-    it('ice should have 2 cover and 2 destructible', () => {
+    it('ice should have 4 cover and 4 destructible', () => {
       const ice = getArena('ice');
       const covers = ice.obstacles.filter(obs => obs.kind === 'cover');
       const destructibles = ice.obstacles.filter(obs => obs.kind === 'destructible');
-      assert.equal(covers.length, 2);
-      assert.equal(destructibles.length, 2);
+      assert.equal(covers.length, 4);
+      assert.equal(destructibles.length, 4);
     });
 
-    it('swamp should have 2 cover and 2 destructible', () => {
+    it('swamp should have 4 cover and 4 destructible', () => {
       const swamp = getArena('swamp');
       const covers = swamp.obstacles.filter(obs => obs.kind === 'cover');
       const destructibles = swamp.obstacles.filter(obs => obs.kind === 'destructible');
-      assert.equal(covers.length, 2);
-      assert.equal(destructibles.length, 2);
+      assert.equal(covers.length, 4);
+      assert.equal(destructibles.length, 4);
     });
   });
 

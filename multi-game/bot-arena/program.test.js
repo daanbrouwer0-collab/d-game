@@ -30,14 +30,15 @@ const SIM_NO_PICKUPS = { pickups: [], projectiles: [] };
 // ── CONDITIONS array ──────────────────────────────────────────────
 
 describe("CONDITIONS", () => {
-  it("contains all 21 condition IDs", () => {
-    assert.equal(CONDITIONS.length, 21);
+  it("contains all 23 condition IDs", () => {
+    assert.equal(CONDITIONS.length, 23);
     const expected = [
       "always", "enemy_close", "enemy_far", "enemy_in_range",
       "self_low_hp", "enemy_low_hp", "module_ready", "in_hazard",
       "near_wall", "cover_available", "terrain_slow", "incoming_fire",
       "enemy_shield_up", "shield_broken", "pickup_nearby",
-      "ammo_empty", "low_ammo", "low_battery", "supply_nearby", "upgrade_nearby", "behind_cover"
+      "ammo_empty", "low_ammo", "low_battery", "supply_nearby", "upgrade_nearby", "behind_cover",
+      "enemy_visible", "enemy_lost"
     ];
     for (const id of expected) {
       assert.ok(CONDITIONS.includes(id), `missing condition: ${id}`);
@@ -58,13 +59,14 @@ describe("CONDITIONS", () => {
 // ── ACTIONS array ─────────────────────────────────────────────────
 
 describe("ACTIONS", () => {
-  it("contains all 17 action IDs", () => {
-    assert.equal(ACTIONS.length, 17);
+  it("contains all 19 action IDs", () => {
+    assert.equal(ACTIONS.length, 19);
     const expected = [
       "attack", "rush", "kite", "strafe", "take_cover",
       "use_module", "evade_hazard",
       "roam_attack", "patrol", "dodge_dash", "grab_pickup", "drop_mine",
-      "seek_ammo", "seek_battery", "seek_upgrade", "peek_cover", "ram_melee"
+      "seek_ammo", "seek_battery", "seek_upgrade", "peek_cover", "ram_melee",
+      "search_sweep", "ambush_hide"
     ];
     for (const id of expected) {
       assert.ok(ACTIONS.includes(id), `missing action: ${id}`);
@@ -156,9 +158,10 @@ describe("ACTION_META", () => {
   });
 
   it("non-gated actions have null requiresActuator", () => {
-    const ungated = ["attack", "rush", "kite", "strafe", "take_cover", 
+    const ungated = ["attack", "rush", "kite", "take_cover", 
       "use_module", "evade_hazard", "roam_attack", "patrol", "grab_pickup",
-      "seek_ammo", "seek_battery", "seek_upgrade", "peek_cover", "ram_melee"];
+      "seek_ammo", "seek_battery", "seek_upgrade", "peek_cover", "ram_melee",
+      "search_sweep", "ambush_hide"];
     for (const id of ungated) {
       assert.equal(ACTION_META[id].requiresActuator, null, `${id} should not require actuator`);
     }
@@ -168,13 +171,13 @@ describe("ACTION_META", () => {
 // ── PROGRAM_PRESETS ───────────────────────────────────────────────
 
 describe("PROGRAM_PRESETS", () => {
-  it("has exactly 8 presets", () => {
-    assert.equal(PROGRAM_PRESETS.length, 8);
+  it("has exactly 9 presets", () => {
+    assert.equal(PROGRAM_PRESETS.length, 9);
   });
 
   it("contains all expected preset names", () => {
     const names = PROGRAM_PRESETS.map(p => p.name);
-    const expected = ["Sniper Kite", "Berserker Ram", "Fort Tank", "Allround", "Mijnen-Valstrik", "Power-up Jager", "Voorraad-Jager", "Dekking-Schutter"];
+    const expected = ["Sniper Kite", "Berserker Ram", "Fort Tank", "Allround", "Mijnen-Valstrik", "Power-up Jager", "Voorraad-Jager", "Dekking-Schutter", "Spook-Jager"];
     for (const n of expected) {
       assert.ok(names.includes(n), `missing preset: ${n}`);
     }
@@ -477,7 +480,7 @@ describe("evaluateProgram — condition logic", () => {
   });
 
   it("'near_wall' matches when bot is near arena edge", () => {
-    const bot = makeBot({ sensors: ["lidar"], x: 10, y: 300, program: [{ condition: "near_wall", action: "strafe" }] });
+    const bot = makeBot({ sensors: ["lidar"], x: 10, y: 300, program: [{ condition: "near_wall", action: "attack" }] });
     const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
     assert.ok(result);
     assert.equal(result.condition, "near_wall");
@@ -514,7 +517,7 @@ describe("evaluateProgram — condition logic", () => {
   });
 
   it("'enemy_shield_up' matches when enemy has shield", () => {
-    const bot = makeBot({ sensors: ["threat"], program: [{ condition: "enemy_shield_up", action: "strafe" }] });
+    const bot = makeBot({ sensors: ["threat"], program: [{ condition: "enemy_shield_up", action: "attack" }] });
     const result = evaluateProgram(bot, makeEnemy({ shieldHp: 50 }), ARENA, {}, {});
     assert.ok(result);
     assert.equal(result.condition, "enemy_shield_up");
@@ -773,5 +776,243 @@ describe("Integration — presets work with appropriate bots", () => {
       program: preset.rules
     });
     evaluateProgram(bot, makeEnemy(), ARENA, { range: 200 }, {});
+  });
+
+  it("Spook-Jager preset evaluates without error", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    assert.ok(preset);
+    assert.equal(preset.name, "Spook-Jager");
+    const bot = makeBot({
+      sensors: ["radar", "lidar"],
+      drivetrain: "wheels",
+      module: "turbo",
+      program: preset.rules
+    });
+    evaluateProgram(bot, makeEnemy(), ARENA, { range: 200 }, {});
+  });
+});
+
+// ── Vision conditions: enemy_visible / enemy_lost ───────────────────
+
+describe("Vision conditions — enemy_visible & enemy_lost", () => {
+  it("'enemy_visible' matches when bot.enemyVisible is true", () => {
+    const bot = makeBot({ sensors: ["radar"], enemyVisible: true, program: [{ condition: "enemy_visible", action: "attack" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.condition, "enemy_visible");
+  });
+
+  it("'enemy_visible' matches when bot.enemyVisible is undefined (legacy)", () => {
+    const bot = makeBot({ sensors: ["radar"], program: [{ condition: "enemy_visible", action: "attack" }] });
+    // enemyVisible not set → undefined !== false → true
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.condition, "enemy_visible");
+  });
+
+  it("'enemy_visible' does NOT match when bot.enemyVisible is false", () => {
+    const bot = makeBot({ sensors: ["radar"], enemyVisible: false, program: [{ condition: "enemy_visible", action: "attack" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.ruleIndex, -1); // fallback
+  });
+
+  it("'enemy_lost' matches when bot.enemyVisible is false", () => {
+    const bot = makeBot({ sensors: ["radar"], enemyVisible: false, program: [{ condition: "enemy_lost", action: "search_sweep" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.condition, "enemy_lost");
+  });
+
+  it("'enemy_lost' does NOT match when bot.enemyVisible is true", () => {
+    const bot = makeBot({ sensors: ["radar"], enemyVisible: true, program: [{ condition: "enemy_lost", action: "search_sweep" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.ruleIndex, -1); // fallback
+  });
+
+  it("'enemy_visible' and 'enemy_lost' have sensor: basic", () => {
+    assert.equal(CONDITION_META.enemy_visible.sensor, "basic");
+    assert.equal(CONDITION_META.enemy_lost.sensor, "basic");
+  });
+});
+
+// ── Strafe mobility gating ───────────────────────────────────────────
+
+describe("Strafe mobility gating", () => {
+  it("blocks strafe for wheels drivetrain (no canStrafe)", () => {
+    const bot = makeBot({ drivetrain: "wheels", sensors: ["radar"], program: [{ condition: "always", action: "strafe" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.ruleIndex, -1); // blocked → fallback
+  });
+
+  it("allows strafe for hover drivetrain (canStrafe: true)", () => {
+    const bot = makeBot({ drivetrain: "hover", sensors: ["radar"], program: [{ condition: "always", action: "strafe" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.action, "strafe");
+  });
+
+  it("allows strafe for wheels + strafe_thrusters mobilityExtra", () => {
+    const bot = makeBot({
+      drivetrain: "wheels",
+      mobilityExtras: ["strafe_thrusters"],
+      sensors: ["radar"],
+      program: [{ condition: "always", action: "strafe" }]
+    });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.action, "strafe");
+  });
+
+  it("allows strafe for treads + strafe_thrusters mobilityExtra", () => {
+    const bot = makeBot({
+      drivetrain: "treads",
+      mobilityExtras: ["strafe_thrusters"],
+      sensors: ["radar"],
+      program: [{ condition: "always", action: "strafe" }]
+    });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.action, "strafe");
+  });
+
+  it("blocks strafe for jumpjets drivetrain (no canStrafe)", () => {
+    const bot = makeBot({ drivetrain: "jumpjets", sensors: ["radar"], program: [{ condition: "always", action: "strafe" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.ruleIndex, -1); // blocked → fallback
+  });
+
+  it("allows strafe in legacy mode (no drivetrain defined)", () => {
+    const bot = {
+      id: "legacy", name: "Legacy Bot", chassis: "scout",
+      // No drivetrain property!
+      sensors: ["radar"], weapon: "plasma", shield: "energy_shield", module: "turbo",
+      accentColor: "#fff", upgrades: { hp: 0, speed: 0, damage: 0, energy: 0 },
+      x: 300, y: 300,
+      program: [{ condition: "always", action: "strafe" }]
+    };
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.action, "strafe");
+  });
+
+  it("ACTION_META.strafe has requiresActuator with mobility field", () => {
+    assert.ok(ACTION_META.strafe.requiresActuator);
+    assert.equal(ACTION_META.strafe.requiresActuator.field, "mobility");
+    assert.equal(ACTION_META.strafe.requiresActuator.value, "strafe_thrusters");
+  });
+
+  it("getUnlockedActions excludes strafe for wheels without extras", () => {
+    const bot = makeBot({ drivetrain: "wheels" });
+    const actions = getUnlockedActions(bot);
+    assert.ok(!actions.includes("strafe"), "wheels should not unlock strafe");
+  });
+
+  it("getUnlockedActions includes strafe for hover", () => {
+    const bot = makeBot({ drivetrain: "hover" });
+    const actions = getUnlockedActions(bot);
+    assert.ok(actions.includes("strafe"), "hover should unlock strafe");
+  });
+});
+
+// ── New actions: search_sweep & ambush_hide ─────────────────────────
+
+describe("New actions — search_sweep & ambush_hide", () => {
+  it("search_sweep has correct meta", () => {
+    assert.ok(ACTION_META.search_sweep);
+    assert.equal(ACTION_META.search_sweep.id, "search_sweep");
+    assert.equal(ACTION_META.search_sweep.label, "Zoek & Verken");
+    assert.equal(ACTION_META.search_sweep.requiresActuator, null);
+  });
+
+  it("ambush_hide has correct meta", () => {
+    assert.ok(ACTION_META.ambush_hide);
+    assert.equal(ACTION_META.ambush_hide.id, "ambush_hide");
+    assert.equal(ACTION_META.ambush_hide.label, "Hinderlaag");
+    assert.equal(ACTION_META.ambush_hide.requiresActuator, null);
+  });
+
+  it("search_sweep can be used without special actuators", () => {
+    const bot = makeBot({ drivetrain: "wheels", sensors: ["radar"], program: [{ condition: "always", action: "search_sweep" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.action, "search_sweep");
+  });
+
+  it("ambush_hide can be used without special actuators", () => {
+    const bot = makeBot({ drivetrain: "wheels", sensors: ["radar"], program: [{ condition: "always", action: "ambush_hide" }] });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, {}, {});
+    assert.ok(result);
+    assert.equal(result.action, "ambush_hide");
+  });
+});
+
+// ── Spook-Jager preset validation ────────────────────────────────────
+
+describe("Spook-Jager preset", () => {
+  it("exists in PROGRAM_PRESETS with correct id and name", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    assert.ok(preset);
+    assert.equal(preset.name, "Spook-Jager");
+    assert.ok(preset.description.length > 0);
+  });
+
+  it("has rules using enemy_lost → search_sweep", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    const hasSearchRule = preset.rules.some(r => r.condition === "enemy_lost" && r.action === "search_sweep");
+    assert.ok(hasSearchRule, "should have enemy_lost → search_sweep rule");
+  });
+
+  it("has rules using enemy_visible → peek_cover", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    const hasPeekRule = preset.rules.some(r => r.condition === "enemy_visible" && r.action === "peek_cover");
+    assert.ok(hasPeekRule, "should have enemy_visible → peek_cover rule");
+  });
+
+  it("has ammo_empty → seek_ammo fallback", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    const hasAmmoRule = preset.rules.some(r => r.condition === "ammo_empty" && r.action === "seek_ammo");
+    assert.ok(hasAmmoRule, "should have ammo_empty → seek_ammo rule");
+  });
+
+  it("has always → roam_attack as final fallback", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    const lastRule = preset.rules[preset.rules.length - 1];
+    assert.equal(lastRule.condition, "always");
+    assert.equal(lastRule.action, "roam_attack");
+  });
+
+  it("evaluates correctly when enemy is lost", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    const bot = makeBot({
+      sensors: ["radar"],
+      drivetrain: "wheels",
+      module: "turbo",
+      enemyVisible: false,
+      program: preset.rules
+    });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, { range: 200 }, {});
+    assert.ok(result);
+    assert.equal(result.condition, "enemy_lost");
+    assert.equal(result.action, "search_sweep");
+  });
+
+  it("evaluates correctly when enemy is visible", () => {
+    const preset = PROGRAM_PRESETS.find(p => p.id === "spook_jager");
+    const bot = makeBot({
+      sensors: ["radar"],
+      drivetrain: "wheels",
+      module: "turbo",
+      enemyVisible: true,
+      program: preset.rules
+    });
+    const result = evaluateProgram(bot, makeEnemy(), ARENA, { range: 200 }, {});
+    assert.ok(result);
+    // enemy_visible is checked after enemy_lost (which won't match), then ammo_empty, then enemy_visible
+    assert.equal(result.condition, "enemy_visible");
+    assert.equal(result.action, "peek_cover");
   });
 });

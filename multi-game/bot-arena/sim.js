@@ -7,6 +7,7 @@ import {
   getDrivetrain,
   getShield,
   getSensor,
+  getBotMobility,
   DRIVETRAINS,
   SHIELDS,
 } from './parts.js';
@@ -169,12 +170,26 @@ export function createBattle(
       ammoCost: weapon.ammoCost ?? (maxAmmo === null ? 0 : 1),
     };
 
+    const mobility = getBotMobility(cfg);
+    const turnSpeed = (chassis.turnSpeed || 3.0) * (drivetrain.turnMult || 1);
+    const visionRange = hasRadar ? 330 : 225;
+    const visionHalfAngle = hasRadar ? 1.95 : 1.05;
+
     return {
       id,
       name: cfg.name || `Bot ${id}`,
       chassisId: cfg.chassis,
       drivetrain: drivetrain.id,
       drivetrainSpec: drivetrain,
+      mobilityExtras: Array.isArray(cfg.mobilityExtras) ? [...cfg.mobilityExtras] : [],
+      mobility,
+      turnSpeed,
+      visionRange,
+      visionHalfAngle,
+      enemyVisible: false,
+      lastKnownEnemy: null,
+      lostEnemyTimer: 0,
+      searchState: 'patrolling',
       shield: shieldSpec.id,
       shieldSpec,
       sensors,
@@ -237,6 +252,10 @@ export function createBattle(
         upgradesGrabbed: 0,
         barricadesBroken: 0,
         ricochets: 0,
+        sightTime: 0,
+        timesLostEnemy: 0,
+        reverseMoves: 0,
+        strafeMoves: 0,
         distanceTraveled: 0,
         ruleCounts: {},
       },
@@ -289,6 +308,10 @@ export function createBattle(
     }
   }
 
+  // Initialize initial vision state immediately based on spawns & obstacles
+  updateBotVision(sim, sim.bots[0], sim.bots[1], 0);
+  updateBotVision(sim, sim.bots[1], sim.bots[0], 0);
+
   return sim;
 }
 
@@ -332,10 +355,13 @@ export function stepBattle(sim, dt) {
   // 2. Spawn & collect supply crates / temporary upgrades
   updatePickups(sim, step);
 
-  // 3. Evaluate bot programs
+  // 3. Update bot vision cones & line-of-sight detection
   const botA = sim.bots[0];
   const botB = sim.bots[1];
+  updateBotVision(sim, botA, botB, step);
+  updateBotVision(sim, botB, botA, step);
 
+  // 4. Evaluate bot programs
   const actionA = evaluateProgram(botA, botB, sim, botA.weapon, botA.module);
   const actionB = evaluateProgram(botB, botA, sim, botB.weapon, botB.module);
 
@@ -359,6 +385,50 @@ export function stepBattle(sim, dt) {
 
   // 8. Check win condition
   checkWinCondition(sim);
+}
+
+function checkDirectVision(bot, enemy, obstacles) {
+  if (!enemy || enemy.hp <= 0) return false;
+  const dx = enemy.x - bot.x;
+  const dy = enemy.y - bot.y;
+  const dist = Math.hypot(dx, dy);
+  const hasRadar = Array.isArray(bot.sensors) && bot.sensors.includes('radar');
+
+  // Close proximity radar ping (even around immediate corner)
+  if (hasRadar && dist <= 90) return true;
+  // Touching / melee contact always reveals opponent
+  if (dist <= bot.radius + enemy.radius + 20) return true;
+
+  if (dist > (bot.visionRange || 225)) return false;
+
+  const angleToEnemy = Math.atan2(dy, dx);
+  const angleDiff = Math.abs(normalizeAngle(angleToEnemy - bot.angle));
+  if (angleDiff > (bot.visionHalfAngle || 1.05)) return false;
+
+  return hasLineOfSight(bot.x, bot.y, enemy.x, enemy.y, obstacles);
+}
+
+function updateBotVision(sim, bot, enemy, dt) {
+  const canSee = checkDirectVision(bot, enemy, sim.obstacles);
+  if (canSee) {
+    bot.enemyVisible = true;
+    bot.lastKnownEnemy = { x: enemy.x, y: enemy.y, time: sim.time };
+    bot.lostEnemyTimer = 0;
+    bot.searchState = 'locked';
+    bot.stats.sightTime += dt;
+  } else {
+    bot.lostEnemyTimer += dt;
+    if (bot.enemyVisible && bot.lostEnemyTimer >= 0.85) {
+      bot.enemyVisible = false;
+      bot.stats.timesLostEnemy += 1;
+      bot.searchState = bot.lastKnownEnemy ? 'investigating' : 'patrolling';
+    } else if (!bot.enemyVisible) {
+      if (bot.lastKnownEnemy && sim.time - bot.lastKnownEnemy.time > 5.5) {
+        bot.lastKnownEnemy = null;
+      }
+      bot.searchState = bot.lastKnownEnemy ? 'investigating' : 'patrolling';
+    }
+  }
 }
 
 function recordRuleTelemetry(bot, res) {
@@ -742,8 +812,29 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
     return;
   }
 
+  if (action === 'search_sweep') {
+    steerSearch(sim, bot, enemy, effSpeed, dt, angleToEnemy);
+    tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
+  if (action === 'ambush_hide') {
+    const refPos = bot.enemyVisible ? enemy : (bot.lastKnownEnemy || { x: ARENA_SIZE / 2, y: ARENA_SIZE / 2 });
+    const cover = findCoverSpot(sim, bot, refPos);
+    if (cover && Math.hypot(cover.x - bot.x, cover.y - bot.y) > 22) {
+      moveWithMomentum(sim, bot, cover.x, cover.y, effSpeed, dt);
+    } else {
+      // Wait quietly facing toward lastKnownEnemy or center
+      const watchAngle = Math.atan2(refPos.y - bot.y, refPos.x - bot.x);
+      const diff = normalizeAngle(watchAngle - bot.angle);
+      bot.angle = normalizeAngle(bot.angle + Math.sign(diff) * Math.min(Math.abs(diff), (bot.turnSpeed || 3) * 1.4 * dt));
+    }
+    tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
   if (action === 'patrol') {
-    steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+    steerPatrol(sim, bot, effSpeed, dt);
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
@@ -758,19 +849,19 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
         bot.x + Math.cos(away) * 140,
         bot.y + Math.sin(away) * 140,
         effSpeed * 1.05,
-        dt,
-        angleToEnemy
+        dt
       );
     } else {
-      steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+      steerPatrol(sim, bot, effSpeed, dt);
     }
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
 
   if (action === 'take_cover') {
-    const cover = findCoverSpot(sim, bot, enemy);
-    if (cover) moveWithMomentum(sim, bot, cover.x, cover.y, effSpeed, dt, angleToEnemy);
+    const refPos = bot.enemyVisible ? enemy : (bot.lastKnownEnemy || enemy);
+    const cover = findCoverSpot(sim, bot, refPos);
+    if (cover) moveWithMomentum(sim, bot, cover.x, cover.y, effSpeed, dt);
     else steerAwayWithWeave(sim, bot, enemy, effSpeed, angleToEnemy, dt);
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
@@ -784,21 +875,38 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
 
   if (action === 'strafe') {
     const strafeAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
-    moveWithMomentum(
-      sim,
-      bot,
-      bot.x + Math.cos(strafeAngle) * 110,
-      bot.y + Math.sin(strafeAngle) * 110,
-      effSpeed,
-      dt,
-      angleToEnemy
-    );
+    if (bot.mobility?.canStrafe && bot.enemyVisible) {
+      moveWithMomentum(
+        sim,
+        bot,
+        bot.x + Math.cos(strafeAngle) * 110,
+        bot.y + Math.sin(strafeAngle) * 110,
+        effSpeed,
+        dt,
+        angleToEnemy,
+        { strafe: true }
+      );
+    } else if (!bot.enemyVisible) {
+      steerSearch(sim, bot, enemy, effSpeed, dt, angleToEnemy);
+    } else {
+      // Without strafe upgrade: drive a wide forward flanking curve instead of sidestepping!
+      moveWithMomentum(
+        sim,
+        bot,
+        bot.x + Math.cos(strafeAngle) * 130,
+        bot.y + Math.sin(strafeAngle) * 130,
+        effSpeed,
+        dt
+      );
+    }
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
 
   if (action === 'rush') {
-    if (!hasLos) {
+    if (!bot.enemyVisible && distToEnemy > bot.radius + enemy.radius + 30) {
+      steerSearch(sim, bot, enemy, effSpeed, dt, angleToEnemy);
+    } else if (!hasLos) {
       const flank = angleToEnemy + bot.strafeDir * 0.9;
       moveWithMomentum(
         sim,
@@ -806,11 +914,10 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
         bot.x + Math.cos(flank) * 110,
         bot.y + Math.sin(flank) * 110,
         effSpeed,
-        dt,
-        angleToEnemy
+        dt
       );
     } else {
-      const weave = Math.sin(sim.time * 2.4 + (bot.id === 'A' ? 0 : 1.7)) * 0.18;
+      const weave = Math.sin(sim.time * 2.4 + (bot.id === 'A' ? 0 : 1.7)) * 0.14;
       const rushAngle = angleToEnemy + weave;
       moveWithMomentum(
         sim,
@@ -818,17 +925,37 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
         bot.x + Math.cos(rushAngle) * Math.max(40, distToEnemy),
         bot.y + Math.sin(rushAngle) * Math.max(40, distToEnemy),
         effSpeed,
-        dt,
-        angleToEnemy
+        dt
       );
     }
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
 
-  // Default: 'attack' or 'roam_attack'
-  steerOrbitWeave(sim, bot, enemy, effSpeed, distToEnemy, angleToEnemy, dt);
+  // Default: 'attack' or 'roam_attack' — search if enemy lost, else attack-maneuver respecting steering upgrades!
+  if (!bot.enemyVisible && distToEnemy > bot.radius + enemy.radius + 30) {
+    steerSearch(sim, bot, enemy, effSpeed, dt, angleToEnemy);
+  } else {
+    steerOrbitWeave(sim, bot, enemy, effSpeed, distToEnemy, angleToEnemy, dt);
+  }
   tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+}
+
+function steerSearch(sim, bot, enemy, speed, dt) {
+  // 1. Investigate lastKnownEnemy first
+  if (bot.lastKnownEnemy) {
+    const d = Math.hypot(bot.lastKnownEnemy.x - bot.x, bot.lastKnownEnemy.y - bot.y);
+    if (d > 38) {
+      bot.searchState = 'investigating';
+      moveWithMomentum(sim, bot, bot.lastKnownEnemy.x, bot.lastKnownEnemy.y, speed, dt);
+      return;
+    }
+    // Reached lastKnownEnemy and enemy is gone! Clear it and sweep waypoints
+    bot.lastKnownEnemy = null;
+  }
+  // 2. Actively patrol arena corridors & waypoints to re-acquire opponent
+  bot.searchState = 'patrolling';
+  steerPatrol(sim, bot, speed, dt);
 }
 
 function steerOrbitWeave(sim, bot, enemy, speed, distToEnemy, angleToEnemy, dt) {
@@ -841,26 +968,42 @@ function steerOrbitWeave(sim, bot, enemy, speed, distToEnemy, angleToEnemy, dt) 
 
   const hasLos = hasLineOfSight(bot.x, bot.y, enemy.x, enemy.y, sim.obstacles);
 
-  let moveAngle;
   if (!hasLos) {
-    moveAngle = angleToEnemy + bot.strafeDir * 0.95;
-  } else if (distToEnemy > idealRange + 28) {
-    moveAngle = angleToEnemy + bot.strafeDir * 0.42;
-  } else if (distToEnemy < idealRange * 0.55 && bot.weapon.kind !== 'melee') {
-    moveAngle = angleToEnemy + bot.strafeDir * 2.1;
-  } else {
-    moveAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
+    const moveAngle = angleToEnemy + bot.strafeDir * 0.95;
+    moveWithMomentum(sim, bot, bot.x + Math.cos(moveAngle) * 120, bot.y + Math.sin(moveAngle) * 120, speed, dt);
+    return;
   }
 
-  moveWithMomentum(
-    sim,
-    bot,
-    bot.x + Math.cos(moveAngle) * 120,
-    bot.y + Math.sin(moveAngle) * 120,
-    speed,
-    dt,
-    angleToEnemy
-  );
+  if (distToEnemy > idealRange + 28) {
+    // Close in along a curved forward approach
+    const moveAngle = angleToEnemy + bot.strafeDir * 0.32;
+    moveWithMomentum(sim, bot, bot.x + Math.cos(moveAngle) * 120, bot.y + Math.sin(moveAngle) * 120, speed, dt);
+    return;
+  }
+
+  if (distToEnemy < idealRange * 0.55 && bot.weapon.kind !== 'melee') {
+    if (bot.mobility?.canReverse) {
+      // Back up smoothly while keeping gun trained on enemy
+      const backAngle = angleToEnemy + Math.PI;
+      moveWithMomentum(sim, bot, bot.x + Math.cos(backAngle) * 100, bot.y + Math.sin(backAngle) * 100, speed, dt, angleToEnemy, { reverse: true });
+    } else {
+      // No reverse gear: turn & sweep forward around enemy flank
+      const sweep = angleToEnemy + bot.strafeDir * 1.9;
+      moveWithMomentum(sim, bot, bot.x + Math.cos(sweep) * 120, bot.y + Math.sin(sweep) * 120, speed, dt);
+    }
+    return;
+  }
+
+  if (bot.mobility?.canStrafe) {
+    // Purchased Strafe / Hover: circle-strafe smoothly while keeping aim locked!
+    const moveAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
+    moveWithMomentum(sim, bot, bot.x + Math.cos(moveAngle) * 120, bot.y + Math.sin(moveAngle) * 120, speed, dt, angleToEnemy, { strafe: true });
+  } else {
+    // Forward-only tank steering: drive wide sweeping arcs toward/past enemy so bot genuinely turns & passes!
+    const sweepOffset = Math.sin(sim.time * 1.4 + (bot.id === 'A' ? 0 : 2.1)) * 0.42;
+    const moveAngle = angleToEnemy + sweepOffset;
+    moveWithMomentum(sim, bot, bot.x + Math.cos(moveAngle) * 130, bot.y + Math.sin(moveAngle) * 130, speed * 0.85, dt);
+  }
 }
 
 function steerAwayWithWeave(sim, bot, enemy, speed, angleToEnemy, dt) {
@@ -877,25 +1020,32 @@ function steerAwayWithWeave(sim, bot, enemy, speed, angleToEnemy, dt) {
     tx = bot.x + Math.cos(blend) * 120;
     ty = bot.y + Math.sin(blend) * 120;
   } else {
-    const curve = away + bot.strafeDir * 0.45;
+    const curve = away + bot.strafeDir * 0.35;
     tx = bot.x + Math.cos(curve) * 120;
     ty = bot.y + Math.sin(curve) * 120;
   }
-  moveWithMomentum(sim, bot, tx, ty, speed, dt, angleToEnemy);
+
+  if (bot.mobility?.canReverse && bot.enemyVisible) {
+    // Reverse gear / Treads / Hover: back away while keeping gun pointed at opponent!
+    moveWithMomentum(sim, bot, tx, ty, speed, dt, angleToEnemy, { reverse: true });
+  } else {
+    // No reverse gear: must physically turn around and drive forward away!
+    moveWithMomentum(sim, bot, tx, ty, speed, dt);
+  }
 }
 
-function steerPatrol(sim, bot, speed, dt, aimAngle) {
+function steerPatrol(sim, bot, speed, dt) {
   const wps = sim.waypoints;
   if (!wps || wps.length === 0) {
-    moveWithMomentum(sim, bot, ARENA_SIZE / 2, ARENA_SIZE / 2, speed, dt, aimAngle);
+    moveWithMomentum(sim, bot, ARENA_SIZE / 2, ARENA_SIZE / 2, speed, dt);
     return;
   }
   const wp = wps[bot.waypointIndex % wps.length];
-  if (Math.hypot(wp.x - bot.x, wp.y - bot.y) < 36) {
+  if (Math.hypot(wp.x - bot.x, wp.y - bot.y) < 38) {
     bot.waypointIndex = (bot.waypointIndex + 1) % wps.length;
   }
   const target = wps[bot.waypointIndex % wps.length];
-  moveWithMomentum(sim, bot, target.x, target.y, speed, dt, aimAngle);
+  moveWithMomentum(sim, bot, target.x, target.y, speed, dt);
 }
 
 function findNearestPickupByKinds(sim, bot, kinds) {
@@ -982,15 +1132,71 @@ function findCoverSpot(sim, bot, enemy) {
   return best;
 }
 
-function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
+function avoidObstacleHeading(sim, bot, desiredHeading) {
+  const feeler = bot.radius + 30;
+  const cx = bot.x + Math.cos(desiredHeading) * feeler;
+  const cy = bot.y + Math.sin(desiredHeading) * feeler;
+  if (!findHitObstacle(cx, cy, sim.obstacles)) return desiredHeading;
+
+  // Try steering left or right around obstacle
+  const leftH = desiredHeading - 0.85;
+  const rightH = desiredHeading + 0.85;
+  const lx = bot.x + Math.cos(leftH) * feeler;
+  const ly = bot.y + Math.sin(leftH) * feeler;
+  const rx = bot.x + Math.cos(rightH) * feeler;
+  const ry = bot.y + Math.sin(rightH) * feeler;
+  const leftBlocked = Boolean(findHitObstacle(lx, ly, sim.obstacles));
+  const rightBlocked = Boolean(findHitObstacle(rx, ry, sim.obstacles));
+  if (!leftBlocked && rightBlocked) return leftH;
+  if (!rightBlocked && leftBlocked) return rightH;
+  return desiredHeading + bot.strafeDir * 1.1;
+}
+
+function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle, opts = {}) {
   bot.targetX = tx;
   bot.targetY = ty;
   const dx = tx - bot.x;
   const dy = ty - bot.y;
   const dist = Math.hypot(dx, dy);
 
-  const desiredVx = dist > 1 ? (dx / dist) * speed : 0;
-  const desiredVy = dist > 1 ? (dy / dist) * speed : 0;
+  const canReverse = Boolean(bot.mobility?.canReverse);
+  const canStrafe = Boolean(bot.mobility?.canStrafe);
+  const maxTurn = (bot.turnSpeed || 3.5) * 1.65 * dt;
+
+  let desiredVx = 0;
+  let desiredVy = 0;
+
+  if (opts.strafe && canStrafe && aimAngle !== undefined) {
+    // Purchased Strafe / Hover: aim at enemy while sliding laterally
+    const diff = normalizeAngle(aimAngle - bot.angle);
+    bot.angle = normalizeAngle(bot.angle + Math.sign(diff) * Math.min(Math.abs(diff), maxTurn * 1.25));
+    if (dist > 1) {
+      const h = avoidObstacleHeading(sim, bot, Math.atan2(dy, dx));
+      desiredVx = Math.cos(h) * speed;
+      desiredVy = Math.sin(h) * speed;
+      bot.stats.strafeMoves += 1;
+    }
+  } else if (opts.reverse && canReverse && aimAngle !== undefined) {
+    // Purchased Reverse / Treads / Hover: keep gun on enemy while reversing along -bot.angle
+    const diff = normalizeAngle(aimAngle - bot.angle);
+    bot.angle = normalizeAngle(bot.angle + Math.sign(diff) * Math.min(Math.abs(diff), maxTurn * 1.15));
+    const revSpeed = speed * 0.82;
+    desiredVx = -Math.cos(bot.angle) * revSpeed;
+    desiredVy = -Math.sin(bot.angle) * revSpeed;
+    bot.stats.reverseMoves += 1;
+  } else if (dist > 1) {
+    // Default realistic tank/car steering: ONLY turn nose & drive FORWARD along bot.angle!
+    const rawHeading = Math.atan2(dy, dx);
+    const steerHeading = avoidObstacleHeading(sim, bot, rawHeading);
+    const diff = normalizeAngle(steerHeading - bot.angle);
+    bot.angle = normalizeAngle(bot.angle + Math.sign(diff) * Math.min(Math.abs(diff), maxTurn));
+
+    // Throttle down smoothly during sharp turns so bots carve realistic curves
+    const alignment = Math.cos(diff);
+    const forwardThrottle = Math.max(0.32, alignment);
+    desiredVx = Math.cos(bot.angle) * speed * forwardThrottle;
+    desiredVy = Math.sin(bot.angle) * speed * forwardThrottle;
+  }
 
   const onIce = Boolean(bot.terrainState?.onIce);
   const iceGrip = bot.drivetrainSpec?.iceGrip ?? 0.5;
@@ -1047,17 +1253,11 @@ function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
   bot.x = nx;
   bot.y = ny;
 
-  // Moving consumes battery (hover slightly higher)
   if (moved > 0.05) {
     const moveDrain = (bot.drivetrain === 'hover' ? 2.2 : 1.5) * dt;
     bot.energy = Math.max(0, bot.energy - moveDrain);
     bot.lowBattery = bot.energy / bot.maxEnergy < 0.25;
   }
-
-  const targetFace = aimAngle !== undefined ? aimAngle : Math.atan2(dy, dx);
-  const diff = normalizeAngle(targetFace - bot.angle);
-  const turnSpeed = 8.5 * (bot.drivetrainSpec?.turnMult || 1);
-  bot.angle = normalizeAngle(bot.angle + Math.sign(diff) * Math.min(Math.abs(diff), turnSpeed * dt));
 }
 
 function separateBots(botA, botB) {
@@ -1185,8 +1385,15 @@ function tryAttack(sim, bot, enemy, distToEnemy, hasLos) {
   const blockingDestructible = !hasLos ? findBlockingDestructible(bot.x, bot.y, enemy.x, enemy.y, sim.obstacles) : null;
   if (weapon.kind !== 'melee' && !hasLos && !blockingDestructible) return;
 
+  // Fog-of-war vision gate: cannot shoot an unseen enemy unless touching in melee or blasting a destructible barricade
+  const closeContact = distToEnemy <= bot.radius + enemy.radius + 22;
+  if (!bot.enemyVisible && !closeContact && !blockingDestructible) return;
+
   const angleToEnemy = Math.atan2(enemy.y - bot.y, enemy.x - bot.x);
-  bot.angle = angleToEnemy;
+  // Require bot's turret/nose to be roughly pointed at target (within ~42 deg) before firing
+  if (!closeContact && !blockingDestructible && Math.abs(normalizeAngle(angleToEnemy - bot.angle)) > 0.75) {
+    return;
+  }
   bot.energy = Math.max(0, bot.energy - weapon.energyCost);
   bot.lowBattery = bot.energy / bot.maxEnergy < 0.25;
 

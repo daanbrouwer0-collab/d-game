@@ -1,6 +1,6 @@
 // multi-game/bot-arena/program.js — Visual program interpreter
 
-import { getSensor, getDrivetrain } from './parts.js';
+import { getSensor, getDrivetrain, getBotMobility } from './parts.js';
 import { ARENA_SIZE } from './arenas.js';
 
 export const CONDITIONS = [
@@ -26,7 +26,10 @@ export const CONDITIONS = [
   'low_battery',
   'supply_nearby',
   'upgrade_nearby',
-  'behind_cover'
+  'behind_cover',
+  // Vision condities:
+  'enemy_visible',
+  'enemy_lost'
 ];
 
 export const ACTIONS = [
@@ -48,7 +51,10 @@ export const ACTIONS = [
   'seek_battery',
   'seek_upgrade',
   'peek_cover',
-  'ram_melee'
+  'ram_melee',
+  // Vision & search acties:
+  'search_sweep',
+  'ambush_hide'
 ];
 
 export const PROGRAM_PRESETS = [
@@ -138,6 +144,17 @@ export const PROGRAM_PRESETS = [
       { condition: 'always', action: 'strafe' },
     ],
   },
+  {
+    id: 'spook_jager',
+    name: 'Spook-Jager',
+    description: 'Zoek de vijand op en val aan uit het niets.',
+    rules: [
+      { condition: 'enemy_lost', action: 'search_sweep' },
+      { condition: 'ammo_empty', action: 'seek_ammo' },
+      { condition: 'enemy_visible', action: 'peek_cover' },
+      { condition: 'always', action: 'roam_attack' },
+    ],
+  },
 ];
 
 export const CONDITION_META = {
@@ -162,13 +179,15 @@ export const CONDITION_META = {
   supply_nearby: { id: 'supply_nearby', label: 'Voorraad in buurt', sensor: 'diag' },
   upgrade_nearby: { id: 'upgrade_nearby', label: 'Upgrade in buurt', sensor: 'diag' },
   behind_cover: { id: 'behind_cover', label: 'Achter dekking', sensor: 'lidar' },
+  enemy_visible: { id: 'enemy_visible', label: 'Vijand in zicht', sensor: 'basic' },
+  enemy_lost: { id: 'enemy_lost', label: 'Vijand kwijt', sensor: 'basic' },
 };
 
 export const ACTION_META = {
   attack: { id: 'attack', label: 'Val aan', requiresActuator: null },
   rush: { id: 'rush', label: 'Storm aan', requiresActuator: null },
   kite: { id: 'kite', label: 'Houd afstand', requiresActuator: null },
-  strafe: { id: 'strafe', label: 'Draai om', requiresActuator: null },
+  strafe: { id: 'strafe', label: 'Draai om (Strafe)', requiresActuator: { field: 'mobility', value: 'strafe_thrusters' } },
   take_cover: { id: 'take_cover', label: 'Neem dekking', requiresActuator: null },
   use_module: { id: 'use_module', label: 'Gebruik module', requiresActuator: null },
   evade_hazard: { id: 'evade_hazard', label: 'Ontsnap gevaar', requiresActuator: null },
@@ -190,6 +209,8 @@ export const ACTION_META = {
   seek_upgrade: { id: 'seek_upgrade', label: 'Pak upgrade', requiresActuator: null },
   peek_cover: { id: 'peek_cover', label: 'Dekking & Piek', requiresActuator: null },
   ram_melee: { id: 'ram_melee', label: 'Nood-ram', requiresActuator: null },
+  search_sweep: { id: 'search_sweep', label: 'Zoek & Verken', requiresActuator: null },
+  ambush_hide: { id: 'ambush_hide', label: 'Hinderlaag', requiresActuator: null },
 };
 
 /**
@@ -268,7 +289,7 @@ export function getUnlockedActions(botConfig) {
   if (!botConfig) return [...ACTIONS]; // Legacy mode
   
   const unlocked = new Set([
-    'attack', 'rush', 'kite', 'strafe', 'take_cover', 
+    'attack', 'rush', 'kite', 'take_cover', 
     'use_module', 'evade_hazard', 'roam_attack', 'patrol', 'grab_pickup',
     'seek_ammo', 'seek_battery', 'seek_upgrade', 'peek_cover', 'ram_melee'
   ]);
@@ -284,7 +305,16 @@ export function getUnlockedActions(botConfig) {
   if (modId === 'mine') {
     unlocked.add('drop_mine');
   }
-  
+
+  // Strafe gating: only unlock if canStrafe mobility is available
+  if (driveId) {
+    const mob = getBotMobility(botConfig);
+    if (mob.canStrafe) unlocked.add('strafe');
+  } else {
+    // Legacy mode (no drivetrain defined) — strafe always unlocked
+    unlocked.add('strafe');
+  }
+
   return Array.from(unlocked);
 }
 
@@ -363,7 +393,11 @@ export function evaluateProgram(bot, enemy, arenaOrSim, weapon, moduleSpec) {
 function checkCondition(condition, bot, enemy, arenaOrSim, weapon, moduleSpec) {
   // Handle 'always' condition first, as it doesn't require enemy or other state
   if (condition === 'always') return true;
-  
+
+  // Vision conditions — check bot.enemyVisible, no enemy object needed
+  if (condition === 'enemy_visible') return bot.enemyVisible !== false;
+  if (condition === 'enemy_lost') return bot.enemyVisible === false;
+
   // If enemy is null/undefined, conditions that depend on it will fail
   if (!enemy) return false;
   

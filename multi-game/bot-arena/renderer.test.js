@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createArenaRenderer, createBotPreviewRenderer } from './renderer.js';
+import { createArenaRenderer, createBotPreviewRenderer, drawVisionCone } from './renderer.js';
 import { createBattle, stepBattle } from './sim.js';
 
 // ---------------------------------------------------------------------------
@@ -381,6 +381,207 @@ describe('renderer.js — headless mock-canvas smoke test', () => {
     assert.equal(typeof preview.setBot, 'function');
     assert.equal(typeof preview.destroy, 'function');
 
+    preview.destroy();
+  });
+
+  // ---------------------------------------------------------------------------
+  // drawVisionCone tests
+  // ---------------------------------------------------------------------------
+
+  it('drawVisionCone renders without error for enemy-visible bot', () => {
+    const ctx = createMockContext();
+    const bot = { x: 200, y: 300, angle: 1.2, hp: 80, visionRange: 330, visionHalfAngle: 1.95, enemyVisible: true };
+    assert.doesNotThrow(() => drawVisionCone(ctx, bot, false));
+    // Should have drawn fill + arc calls
+    const names = ctx._calls.map(c => c.name);
+    assert.ok(names.includes('arc'), 'Expected arc() for vision cone');
+    assert.ok(names.includes('fill'), 'Expected fill() for vision cone');
+  });
+
+  it('drawVisionCone renders without error for searching bot (no enemy)', () => {
+    const ctx = createMockContext();
+    const bot = { x: 150, y: 200, angle: 0.5, hp: 60, visionRange: 225, visionHalfAngle: 1.05, enemyVisible: false };
+    assert.doesNotThrow(() => drawVisionCone(ctx, bot, true));
+    // With showSensors=true, should have dashed arc border
+    const names = ctx._calls.map(c => c.name);
+    assert.ok(names.includes('setLineDash'), 'Expected setLineDash for sensor mode');
+  });
+
+  it('drawVisionCone skips dead bots', () => {
+    const ctx = createMockContext();
+    const bot = { x: 100, y: 100, angle: 0, hp: 0 };
+    drawVisionCone(ctx, bot, false);
+    // No drawing calls should have been made for a dead bot (only save/restore from guard)
+    const fillCalls = ctx._calls.filter(c => c.name === 'fill');
+    assert.equal(fillCalls.length, 0, 'Dead bot should not produce fill calls');
+  });
+
+  it('drawVisionCone handles null/undefined bot gracefully', () => {
+    const ctx = createMockContext();
+    assert.doesNotThrow(() => drawVisionCone(ctx, null));
+    assert.doesNotThrow(() => drawVisionCone(ctx, undefined));
+  });
+
+  // ---------------------------------------------------------------------------
+  // Lost-enemy '?' marker rendering (via arena renderer)
+  // ---------------------------------------------------------------------------
+
+  it('arena renderer draws lost-enemy ? marker when bot has lastKnownEnemy', () => {
+    const canvas = createMockCanvas();
+    const renderer = createArenaRenderer(canvas);
+    const sim = buildRichSim('colosseum');
+
+    // Set up bot A as having lost sight of enemy
+    sim.bots[0].enemyVisible = false;
+    sim.bots[0].lastKnownEnemy = { x: 350, y: 250, time: 1.5 };
+    sim.bots[1].enemyVisible = true;
+
+    assert.doesNotThrow(() => renderer.draw(sim, { showSensors: false }));
+
+    // Verify fillText was called with '?' somewhere
+    const textCalls = canvas._ctx._calls.filter(c => c.name === 'fillText');
+    const qCall = textCalls.find(c => c.args[0] === '?');
+    assert.ok(qCall, 'Expected a "?" fillText call for lost-enemy marker');
+    assert.equal(qCall.args[1], 350, '? marker should be at lastKnownEnemy.x');
+    assert.equal(qCall.args[2], 250, '? marker should be at lastKnownEnemy.y');
+
+    renderer.destroy();
+  });
+
+  it('arena renderer does NOT draw ? marker when enemy is visible', () => {
+    const canvas = createMockCanvas();
+    const renderer = createArenaRenderer(canvas);
+    const sim = buildRichSim('neon');
+
+    // Both bots see each other
+    sim.bots[0].enemyVisible = true;
+    sim.bots[0].lastKnownEnemy = { x: 350, y: 250, time: 1.0 };
+    sim.bots[1].enemyVisible = true;
+
+    renderer.draw(sim, { showSensors: false });
+
+    const textCalls = canvas._ctx._calls.filter(c => c.name === 'fillText');
+    const qCall = textCalls.find(c => c.args[0] === '?');
+    assert.ok(!qCall, 'Should NOT draw ? marker when enemy is visible');
+
+    renderer.destroy();
+  });
+
+  it('arena renderer does NOT draw ? marker when lastKnownEnemy is null', () => {
+    const canvas = createMockCanvas();
+    const renderer = createArenaRenderer(canvas);
+    const sim = buildRichSim('lava');
+
+    sim.bots[0].enemyVisible = false;
+    sim.bots[0].lastKnownEnemy = null;
+    sim.bots[1].enemyVisible = true;
+
+    renderer.draw(sim, { showSensors: false });
+
+    const textCalls = canvas._ctx._calls.filter(c => c.name === 'fillText');
+    const qCall = textCalls.find(c => c.args[0] === '?');
+    assert.ok(!qCall, 'Should NOT draw ? marker when lastKnownEnemy is null');
+
+    renderer.destroy();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Vision cone rendered in arena context (integrated)
+  // ---------------------------------------------------------------------------
+
+  it('arena renderer draws vision cones for live bots', () => {
+    const canvas = createMockCanvas();
+    const renderer = createArenaRenderer(canvas);
+    const sim = buildRichSim('ice');
+
+    // Ensure bots have vision properties set by sim
+    for (const bot of sim.bots) {
+      if (!bot.visionRange) bot.visionRange = 225;
+      if (!bot.visionHalfAngle) bot.visionHalfAngle = 1.05;
+    }
+
+    assert.doesNotThrow(() => renderer.draw(sim, { showSensors: true }));
+
+    // Vision cone should produce arc calls (from both the cone and the dashed border)
+    const arcCalls = canvas._ctx._calls.filter(c => c.name === 'arc');
+    assert.ok(arcCalls.length > 0, 'Expected arc() calls from vision cones');
+
+    renderer.destroy();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Preview renderer with mobilityExtras thruster puffs
+  // ---------------------------------------------------------------------------
+
+  it('createBotPreviewRenderer renders reverse_gear thruster puffs without error', () => {
+    const canvas = createMockCanvas(300, 300);
+    const preview = createBotPreviewRenderer(canvas);
+
+    const botConfig = {
+      chassis: 'scout',
+      drivetrain: 'wheels',
+      weapon: 'plasma',
+      module: null,
+      sensors: ['basic'],
+      accentColor: '#6eb5ff',
+      mobilityExtras: ['reverse_gear'],
+    };
+
+    assert.doesNotThrow(() => preview.setBot(botConfig));
+    preview.destroy();
+  });
+
+  it('createBotPreviewRenderer renders strafe_thrusters puffs without error', () => {
+    const canvas = createMockCanvas(300, 300);
+    const preview = createBotPreviewRenderer(canvas);
+
+    const botConfig = {
+      chassis: 'striker',
+      drivetrain: 'hover',
+      weapon: 'sawblade',
+      module: 'shield',
+      sensors: ['basic'],
+      accentColor: '#f0b45a',
+      mobilityExtras: ['strafe_thrusters'],
+    };
+
+    assert.doesNotThrow(() => preview.setBot(botConfig));
+    preview.destroy();
+  });
+
+  it('createBotPreviewRenderer renders both thruster types together without error', () => {
+    const canvas = createMockCanvas(300, 300);
+    const preview = createBotPreviewRenderer(canvas);
+
+    const botConfig = {
+      chassis: 'tank',
+      drivetrain: 'treads',
+      weapon: 'railgun',
+      module: 'turbo',
+      sensors: ['basic', 'lidar'],
+      accentColor: '#d46a6a',
+      mobilityExtras: ['reverse_gear', 'strafe_thrusters'],
+    };
+
+    assert.doesNotThrow(() => preview.setBot(botConfig));
+    preview.destroy();
+  });
+
+  it('createBotPreviewRenderer handles empty mobilityExtras gracefully', () => {
+    const canvas = createMockCanvas(300, 300);
+    const preview = createBotPreviewRenderer(canvas);
+
+    const botConfig = {
+      chassis: 'sniper',
+      drivetrain: 'jumpjets',
+      weapon: 'plasma',
+      module: null,
+      sensors: [],
+      accentColor: '#6eb5ff',
+      mobilityExtras: [],
+    };
+
+    assert.doesNotThrow(() => preview.setBot(botConfig));
     preview.destroy();
   });
 });

@@ -1,5 +1,5 @@
 // Bot Arena 2.0 — Mobile-first studio UI (4 tabs: Arena, Ladder, Garage, Code)
-import { CHASSIS, WEAPONS, MODULES, SENSORS, DRIVETRAINS, SHIELDS, MAX_SENSORS, getChassis, getWeapon, getModule, getSensor, getDrivetrain, getShield, calculateBotCost, isWithinBudget, autoFitBudget, BASE_BOT_BUDGET, UPGRADE_POINT_COST } from "./parts.js";
+import { CHASSIS, WEAPONS, MODULES, SENSORS, DRIVETRAINS, SHIELDS, MAX_SENSORS, MOBILITY_EXTRAS, getChassis, getWeapon, getModule, getSensor, getDrivetrain, getShield, getMobilityExtra, getBotMobility, calculateBotCost, isWithinBudget, autoFitBudget, BASE_BOT_BUDGET, UPGRADE_POINT_COST } from "./parts.js";
 import { ARENAS, getArena } from "./arenas.js";
 import { CONDITION_META, ACTION_META, PROGRAM_PRESETS, sanitizeRules, validateBotConfig, getUnlockedConditions, getUnlockedActions, isRuleUnlocked } from "./program.js";
 import { createBattle, stepBattle, analyzeBattle } from "./sim.js";
@@ -444,6 +444,12 @@ export function BotArenaUI({ root }) {
     renderTempUpgradeBadges(buffRow, state);
     wrap.appendChild(buffRow);
 
+    // Sight / search status pill
+    const sightPill = el("span", { className: `ba-hud-sight${state.enemyVisible ? " is-locked" : " is-searching"}`, "data-stat": "sight" }, [
+      state.enemyVisible ? "👁️ In zicht" : (state.searchState === "investigating" ? "🔎 Onderzoekt" : "🔍 Zoeken..."),
+    ]);
+    wrap.appendChild(sightPill);
+
     // Active rule
     wrap.appendChild(el("span", { className: "ba-active-rule" }, [state.activeRuleLabel || "Actief"]));
     return wrap;
@@ -481,6 +487,20 @@ export function BotArenaUI({ root }) {
 
       const buffRow = sideEl.querySelector(".ba-buff-row");
       if (buffRow) renderTempUpgradeBadges(buffRow, state);
+
+      // Update sight/search status pill
+      const sightPill = sideEl.querySelector('[data-stat="sight"]');
+      if (sightPill) {
+        if (state.enemyVisible) {
+          sightPill.textContent = "👁️ In zicht";
+          sightPill.classList.add("is-locked");
+          sightPill.classList.remove("is-searching");
+        } else {
+          sightPill.textContent = state.searchState === "investigating" ? "🔎 Onderzoekt" : "🔍 Zoeken...";
+          sightPill.classList.add("is-searching");
+          sightPill.classList.remove("is-locked");
+        }
+      }
 
       const ruleEl = sideEl.querySelector(".ba-active-rule");
       if (ruleEl) ruleEl.textContent = state.activeRuleLabel || "Actief";
@@ -789,6 +809,11 @@ export function BotArenaUI({ root }) {
       if (d.mudResist >= 0.8) driveTags.push({ type: "swamp", label: "Modder-vrij" });
       if (d.lavaResist >= 0.5) driveTags.push({ type: "lava", label: "Lava -65%" });
       if (d.canDash) driveTags.push({ type: "turbo", label: "Dash" });
+      // Capability badges
+      const capBadges = [];
+      if (d.canReverse) capBadges.push("Kan achteruit");
+      else capBadges.push("Alleen vooruit");
+      if (d.canStrafe) capBadges.push("Kan strafe");
       const card = el("button", {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => { garageDraft.drivetrain = d.id; renderGarageTab(); playTap(); },
@@ -799,11 +824,46 @@ export function BotArenaUI({ root }) {
         ]),
         el("span", { className: "ba-part-desc" }, [d.description || ""]),
         driveTags.length ? el("div", { className: "ba-terrain-tags" }, driveTags.map(t => el("span", { className: `ba-badge ba-badge-${t.type}` }, [t.label]))) : null,
+        el("div", { className: "ba-cap-badges" }, capBadges.map(c => el("span", { className: "ba-badge ba-badge-cap" }, [c]))),
       ]);
       driveGrid.appendChild(card);
     }
     driveSection.appendChild(driveGrid);
     panel.appendChild(driveSection);
+
+    // Mobility Upgrades (Mobiliteit-Upgrades)
+    if (!Array.isArray(garageDraft.mobilityExtras)) garageDraft.mobilityExtras = [];
+
+    function toggleMobilityExtra(id) {
+      if (garageDraft.mobilityExtras.includes(id)) {
+        garageDraft.mobilityExtras = garageDraft.mobilityExtras.filter(mid => mid !== id);
+      } else {
+        garageDraft.mobilityExtras.push(id);
+      }
+      renderGarageTab();
+      playTap();
+    }
+
+    const mobSection = el("div", { className: "ba-garage-section" });
+    mobSection.appendChild(el("h3", { className: "ba-section-title" }, ["Mobiliteit-Upgrades"]));
+    const mobGrid = el("div", { className: "ba-card-grid" });
+    for (const me of MOBILITY_EXTRAS) {
+      const isOwned = garageDraft.mobilityExtras.includes(me.id);
+      const card = el("button", {
+        className: `ba-part-card ba-mobility-card${isOwned ? " is-selected" : ""}`,
+        onClick: () => toggleMobilityExtra(me.id),
+      }, [
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [me.name]),
+          el("span", { className: "ba-cost-pill" }, [`${me.cost} Cr`]),
+        ]),
+        el("span", { className: "ba-part-desc" }, [me.description || ""]),
+        el("div", { className: "ba-mobility-status" }, [isOwned ? "✅ Geïnstalleerd" : "❌ Niet geïnstalleerd"]),
+      ]);
+      mobGrid.appendChild(card);
+    }
+    mobSection.appendChild(mobGrid);
+    panel.appendChild(mobSection);
 
     // Weapon
     const weaponSection = el("div", { className: "ba-garage-section" });
@@ -1125,6 +1185,11 @@ export function BotArenaUI({ root }) {
     if (m) pills.appendChild(el("span", { className: "ba-pill ba-pill-module" }, [`🔧 ${m.name}`]));
     const d = getDrivetrain(bot.drivetrain);
     if (d) pills.appendChild(el("span", { className: "ba-pill ba-pill-drive" }, [`⚙️ ${d.name}`]));
+    // Mobility extras pills
+    for (const meId of bot.mobilityExtras || []) {
+      const me = getMobilityExtra(meId);
+      if (me) pills.appendChild(el("span", { className: "ba-pill ba-pill-mobility" }, [`🔩 ${me.name}`]));
+    }
 
     pillsWrap.appendChild(pills);
     panel.appendChild(pillsWrap);
@@ -1168,7 +1233,9 @@ export function BotArenaUI({ root }) {
       const reqBadgeLabel = sensorBadgeNames[condMeta.sensor] || "Basis";
       card.appendChild(el("span", { className: `ba-rule-sensor-badge${check.missingSensor ? " is-missing" : ""}` }, [reqBadgeLabel]));
       if (actMeta.requiresActuator) {
-        const actNeed = actMeta.requiresActuator.value === "jumpjets" ? "🚀 Spring-Poten" : "💣 Mijnen";
+        let actNeed = "💣 Mijnen";
+        if (actMeta.requiresActuator.value === "jumpjets") actNeed = "🚀 Spring-Poten";
+        else if (actMeta.requiresActuator.field === "mobility") actNeed = `🔩 ${getMobilityExtra(actMeta.requiresActuator.value)?.name || actMeta.requiresActuator.value}`;
         card.appendChild(el("span", { className: `ba-rule-sensor-badge${check.missingActuator ? " is-missing" : ""}` }, [actNeed]));
       }
 
@@ -1277,6 +1344,9 @@ export function BotArenaUI({ root }) {
       } else if (field === "drivetrain") {
         const d = getDrivetrain(val);
         if (d) missing.push({ type: "drivetrain", id: d.id, name: d.name });
+      } else if (field === "mobility") {
+        const me = getMobilityExtra(val);
+        if (me) missing.push({ type: "mobility", id: me.id, name: me.name });
       }
     }
     return missing;
@@ -1294,6 +1364,12 @@ export function BotArenaUI({ root }) {
         bot.module = part.id;
       } else if (part.type === "drivetrain") {
         bot.drivetrain = part.id;
+      } else if (part.type === "mobility") {
+        // Handle mobility extras like strafe_thrusters, reverse_gear
+        if (!Array.isArray(bot.mobilityExtras)) bot.mobilityExtras = [];
+        if (!bot.mobilityExtras.includes(part.id)) {
+          bot.mobilityExtras.push(part.id);
+        }
       }
     }
     bots = upsertBot(bots, bot);
