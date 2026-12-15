@@ -171,7 +171,7 @@ export function validateBotConfig(raw) {
   if (!raw.chassis || !['scout', 'tank', 'sniper', 'striker'].includes(raw.chassis)) {
     errors.push('Ongeldig chassis');
   }
-  if (!raw.weapon || !['plasma', 'railgun', 'sawblade', 'rocket'].includes(raw.weapon)) {
+  if (!raw.weapon || !['plasma', 'railgun', 'sawblade', 'rocket', 'flamethrower', 'emp_cannon'].includes(raw.weapon)) {
     errors.push('Ongeldig wapen');
   }
   if (!raw.module || !['shield', 'turbo', 'repair', 'emp', 'mine'].includes(raw.module)) {
