@@ -413,12 +413,9 @@ export function normalizeBotHardware(raw) {
   const weapon = getWeapon(raw.weapon) ? raw.weapon : 'plasma';
   const module = getModule(raw.module) ? raw.module : 'shield';
   
-  let sensors = Array.isArray(raw.sensors) 
+  const sensors = Array.isArray(raw.sensors)
     ? raw.sensors.filter((s) => SENSORS.some((spec) => spec.id === s)).slice(0, MAX_SENSORS)
-    : [];
-  if (sensors.length === 0) {
-    sensors = ['radar', 'lidar'];
-  }
+    : ['radar', 'lidar'];
 
   const drivetrain = getDrivetrain(raw.drivetrain) ? raw.drivetrain : 'wheels';
   const shield = getShield(raw.shield) ? raw.shield : 'energy_shield';

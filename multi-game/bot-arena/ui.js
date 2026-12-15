@@ -220,7 +220,8 @@ export function BotArenaUI({ root }) {
     wrap.appendChild(el("label", { className: "ba-picker-label" }, [label]));
     const sel = el("select", { className: "ba-select", "aria-label": label });
     for (const b of bots) {
-      const opt = el("option", { value: b.id }, [b.name]);
+      const cost = calculateBotCost(b).total;
+      const opt = el("option", { value: b.id }, [`${b.name} (${cost} Cr)`]);
       if (b.id === selectedId) opt.selected = true;
       sel.appendChild(opt);
     }
@@ -389,13 +390,30 @@ export function BotArenaUI({ root }) {
     container.appendChild(logEl);
   }
 
+  function formatAmmoText(state) {
+    if (state.maxAmmo === null || state.maxAmmo === undefined) return "🔫 ∞";
+    return state.ammo <= 0 ? `🔫 LEEG (0/${state.maxAmmo})` : `🔫 ${state.ammo}/${state.maxAmmo}`;
+  }
+
+  function renderTempUpgradeBadges(container, state) {
+    clear(container);
+    if (state.overdriveTimer > 0) container.appendChild(el("span", { className: "ba-buff-pill ba-buff-overdrive" }, [`⚡ ${Math.ceil(state.overdriveTimer)}s`]));
+    if (state.tempUpgrades?.rapid_fire > 0) container.appendChild(el("span", { className: "ba-buff-pill ba-buff-rapid" }, [`🔥 ${Math.ceil(state.tempUpgrades.rapid_fire)}s`]));
+    if (state.tempUpgrades?.heavy_armor > 0) container.appendChild(el("span", { className: "ba-buff-pill ba-buff-armor" }, [`🛡️ ${Math.ceil(state.tempUpgrades.heavy_armor)}s`]));
+    if (state.tempUpgrades?.vampiric > 0) container.appendChild(el("span", { className: "ba-buff-pill ba-buff-vamp" }, [`🩸 ${Math.ceil(state.tempUpgrades.vampiric)}s`]));
+  }
+
   function createBotHUD(side) {
     const bot = getBattleBot(side);
     const state = battleSim?.bots?.[side === "A" ? 0 : 1];
     if (!state) return el("div", { className: "ba-hud-side" });
 
     const wrap = el("div", { className: "ba-hud-side" });
-    wrap.appendChild(el("span", { className: "ba-hud-name", style: `color:${botAccent(bot)}` }, [botDisplayName(bot)]));
+    const nameRow = el("div", { className: "ba-hud-name-row" }, [
+      el("span", { className: "ba-hud-name", style: `color:${botAccent(bot)}` }, [botDisplayName(bot)]),
+      el("span", { className: `ba-hud-ammo${state.maxAmmo !== null && state.ammo <= 0 ? " is-empty" : ""}`, "data-stat": "ammo" }, [formatAmmoText(state)]),
+    ]);
+    wrap.appendChild(nameRow);
 
     // HP bar
     const hpBar = el("div", { className: "ba-bar ba-bar-hp" });
@@ -413,12 +431,18 @@ export function BotArenaUI({ root }) {
       wrap.appendChild(shBar);
     }
 
-    // Energy bar
+    // Battery bar
+    const batPct = Math.round((state.energy / state.maxEnergy) * 100);
     const enBar = el("div", { className: "ba-bar ba-bar-energy" });
-    const enFill = el("div", { className: "ba-bar-fill ba-bar-fill-energy", style: `width:${Math.max(0, state.energy / state.maxEnergy * 100)}%` });
+    const enFill = el("div", { className: `ba-bar-fill ba-bar-fill-energy${state.lowBattery ? " is-low" : ""}`, style: `width:${Math.max(0, batPct)}%` });
     enBar.appendChild(enFill);
-    wrap.appendChild(el("span", { className: "ba-bar-label", "data-stat": "energy" }, [`⚡ ${Math.ceil(state.energy)}/${state.maxEnergy}`]));
+    wrap.appendChild(el("span", { className: "ba-bar-label", "data-stat": "energy" }, [`🔋 ${batPct}%`]));
     wrap.appendChild(enBar);
+
+    // Active temp upgrade buffs
+    const buffRow = el("div", { className: "ba-buff-row" });
+    renderTempUpgradeBadges(buffRow, state);
+    wrap.appendChild(buffRow);
 
     // Active rule
     wrap.appendChild(el("span", { className: "ba-active-rule" }, [state.activeRuleLabel || "Actief"]));
@@ -435,16 +459,28 @@ export function BotArenaUI({ root }) {
       const hpFill = sideEl.querySelector(".ba-bar-fill-hp");
       const shFill = sideEl.querySelector(".ba-bar-fill-shield");
       const enFill = sideEl.querySelector(".ba-bar-fill-energy");
+      const batPct = Math.max(0, Math.round((state.energy / state.maxEnergy) * 100));
       if (hpFill) hpFill.style.width = `${Math.max(0, state.hp / state.maxHp * 100)}%`;
       if (shFill && state.maxShieldHp > 0) shFill.style.width = `${Math.max(0, state.shieldHp / state.maxShieldHp * 100)}%`;
-      if (enFill) enFill.style.width = `${Math.max(0, state.energy / state.maxEnergy * 100)}%`;
+      if (enFill) {
+        enFill.style.width = `${batPct}%`;
+        enFill.classList.toggle("is-low", Boolean(state.lowBattery));
+      }
 
       const hpLbl = sideEl.querySelector('[data-stat="hp"]');
       const shLbl = sideEl.querySelector('[data-stat="shield"]');
       const enLbl = sideEl.querySelector('[data-stat="energy"]');
+      const ammoLbl = sideEl.querySelector('[data-stat="ammo"]');
       if (hpLbl) hpLbl.textContent = `HP ${Math.ceil(state.hp)}/${state.maxHp}`;
       if (shLbl && state.maxShieldHp > 0) shLbl.textContent = `🛡 ${Math.ceil(state.shieldHp)}/${state.maxShieldHp}`;
-      if (enLbl) enLbl.textContent = `⚡ ${Math.ceil(state.energy)}/${state.maxEnergy}`;
+      if (enLbl) enLbl.textContent = state.lowBattery ? `🔋 ${batPct}% ⚠️` : `🔋 ${batPct}%`;
+      if (ammoLbl) {
+        ammoLbl.textContent = formatAmmoText(state);
+        ammoLbl.classList.toggle("is-empty", state.maxAmmo !== null && state.ammo <= 0);
+      }
+
+      const buffRow = sideEl.querySelector(".ba-buff-row");
+      if (buffRow) renderTempUpgradeBadges(buffRow, state);
 
       const ruleEl = sideEl.querySelector(".ba-active-rule");
       if (ruleEl) ruleEl.textContent = state.activeRuleLabel || "Actief";
@@ -485,7 +521,12 @@ export function BotArenaUI({ root }) {
         const section = el("div", { className: "ba-analysis-side" });
         section.appendChild(el("h4", {}, [data.name]));
         section.appendChild(el("p", {}, [`⚔️ Schade: ${data.damageDealt} (Trefkans ${data.accuracy}%)`]));
-        section.appendChild(el("p", {}, [`🛡 Schild geabsorbeerd: ${data.shieldAbsorbed} · 📦 Pickups: ${data.pickupsGrabbed}`]));
+        const ammoSummary = data.maxAmmo === null ? "∞" : `${data.ammoLeft}/${data.maxAmmo}`;
+        section.appendChild(el("p", {}, [`🔫 Munitie: ${ammoSummary} · 🔋 Batterij: ${data.batteryPct ?? 0}%`]));
+        const extras = [`🛡 Schild: ${data.shieldAbsorbed}`, `📦 Kisten: ${data.cratesGrabbed ?? 0}`, `⚡ Upgrades: ${data.upgradesGrabbed ?? 0}`];
+        if (data.barricadesBroken > 0) extras.push(`🧱 Barricades: ${data.barricadesBroken}`);
+        if (data.ricochets > 0) extras.push(`💎 Ricochets: ${data.ricochets}`);
+        section.appendChild(el("p", {}, [extras.join(" · ")]));
         section.appendChild(el("p", {}, [`📏 Afgelegd: ${data.distanceTraveled} px · HP over: ${data.hpLeft}/${data.maxHp}`]));
         if (data.tips && data.tips.length) {
           const tipsList = el("div", { className: "ba-tips" });
@@ -530,9 +571,10 @@ export function BotArenaUI({ root }) {
     const header = el("div", { className: "ba-ladder-header" });
     const defeatedIds = campaignProgress.defeatedIds || [];
     const defeated = defeatedIds.length;
+    const campaignBudget = getBudgetForCampaign(campaignProgress);
     header.appendChild(el("div", { className: "ba-scrap-counter" }, [`⚙️ ${campaignProgress.scrap || 0} Scrap`]));
     header.appendChild(el("div", { className: "ba-progress-text" }, [`${defeated}/10 verslagen`]));
-    header.appendChild(el("div", { className: "ba-upgrade-pts" }, [`🔧 Max upgrade: ${maxUpgradePts}`]));
+    header.appendChild(el("div", { className: "ba-upgrade-pts" }, [`💰 Budget: ${campaignBudget} Cr · 🔧 Max upg: ${maxUpgradePts}`]));
 
     // Progress bar
     const progBar = el("div", { className: "ba-progress-bar" });
@@ -610,11 +652,16 @@ export function BotArenaUI({ root }) {
       garageDraft = JSON.parse(JSON.stringify(bots.find(b => b.id === selectedBotId) || bots[0]));
     }
 
+    const maxBudget = getBudgetForCampaign(campaignProgress);
+    const budgetCheck = isWithinBudget(garageDraft, maxBudget);
+    const budgetPct = Math.min(100, Math.round((budgetCheck.total / maxBudget) * 100));
+    const budgetStatusClass = !budgetCheck.ok ? "is-over" : budgetPct >= 88 ? "is-warn" : "is-ok";
+
     // Bot selector row
     const selectorRow = el("div", { className: "ba-garage-selector" });
     const botSel = el("select", { className: "ba-select ba-select-wide" });
     for (const b of bots) {
-      const opt = el("option", { value: b.id }, [b.name]);
+      const opt = el("option", { value: b.id }, [`${b.name} (${calculateBotCost(b).total} Cr)`]);
       if (b.id === garageDraft.id) opt.selected = true;
       botSel.appendChild(opt);
     }
@@ -628,6 +675,31 @@ export function BotArenaUI({ root }) {
 
     selectorRow.appendChild(el("button", { className: "ba-btn ba-btn-sm", onClick: () => addNewBot() }, ["+ Nieuw"]));
     panel.appendChild(selectorRow);
+
+    // Live Credits Budget Meter
+    const budgetBox = el("div", { className: `ba-budget-box ${budgetStatusClass}` });
+    const budgetTop = el("div", { className: "ba-budget-top" }, [
+      el("span", { className: "ba-budget-label" }, [`💰 Budget: ${budgetCheck.total} / ${maxBudget} Cr`]),
+      el("span", { className: "ba-budget-rem" }, [
+        budgetCheck.ok ? `Over: ${budgetCheck.remaining} Cr` : `⚠️ ${budgetCheck.overBy} Cr te duur!`,
+      ]),
+    ]);
+    budgetBox.appendChild(budgetTop);
+    const budgetBar = el("div", { className: "ba-bar ba-budget-bar" }, [
+      el("div", { className: `ba-bar-fill ba-budget-fill ${budgetStatusClass}`, style: `width:${budgetPct}%` }),
+    ]);
+    budgetBox.appendChild(budgetBar);
+    if (!budgetCheck.ok) {
+      budgetBox.appendChild(el("button", {
+        className: "ba-btn ba-btn-sm ba-btn-autofit",
+        onClick: () => {
+          garageDraft = autoFitBudget(garageDraft, maxBudget);
+          renderGarageTab();
+          playDrop();
+        },
+      }, ["⚖️ Auto-passend maken"]));
+    }
+    panel.appendChild(budgetBox);
 
     // Preview turntable
     const previewWrap = el("div", { className: "ba-preview-wrap" });
@@ -658,8 +730,11 @@ export function BotArenaUI({ root }) {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => { garageDraft.chassis = ch.id; renderGarageTab(); playTap(); },
       }, [
-        el("span", { className: "ba-part-name" }, [ch.name]),
-        el("span", { className: "ba-part-desc" }, [`HP ${ch.maxHp} · Snelheid ${ch.speed} · Pantser ${ch.armor}`]),
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [ch.name]),
+          el("span", { className: "ba-cost-pill" }, [`${ch.cost} Cr`]),
+        ]),
+        el("span", { className: "ba-part-desc" }, [`HP ${ch.maxHp} · Snelheid ${ch.speed} · 🔋 ${ch.energyMax}`]),
       ]);
       chassisGrid.appendChild(card);
     }
@@ -692,9 +767,11 @@ export function BotArenaUI({ root }) {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => toggleSensor(s.id),
       }, [
-        el("span", { className: "ba-part-name" }, [s.name]),
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [s.name]),
+          el("span", { className: "ba-cost-pill" }, [`${s.cost} Cr`]),
+        ]),
         el("span", { className: "ba-part-desc" }, [s.description || ""]),
-        isSelected ? el("span", { className: "ba-part-badge" }, ["✓"]) : null,
       ]);
       sensorGrid.appendChild(card);
     }
@@ -716,7 +793,10 @@ export function BotArenaUI({ root }) {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => { garageDraft.drivetrain = d.id; renderGarageTab(); playTap(); },
       }, [
-        el("span", { className: "ba-part-name" }, [d.name]),
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [d.name]),
+          el("span", { className: "ba-cost-pill" }, [`${d.cost} Cr`]),
+        ]),
         el("span", { className: "ba-part-desc" }, [d.description || ""]),
         driveTags.length ? el("div", { className: "ba-terrain-tags" }, driveTags.map(t => el("span", { className: `ba-badge ba-badge-${t.type}` }, [t.label]))) : null,
       ]);
@@ -731,12 +811,20 @@ export function BotArenaUI({ root }) {
     const weaponGrid = el("div", { className: "ba-card-grid" });
     for (const w of WEAPONS) {
       const isSelected = garageDraft.weapon === w.id;
+      const ammoTag = w.maxAmmo === null ? "🔫 ∞" : `🔫 ${w.maxAmmo}`;
       const card = el("button", {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => { garageDraft.weapon = w.id; renderGarageTab(); playTap(); },
       }, [
-        el("span", { className: "ba-part-name" }, [w.name]),
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [w.name]),
+          el("span", { className: "ba-cost-pill" }, [`${w.cost} Cr`]),
+        ]),
         el("span", { className: "ba-part-desc" }, [w.description || ""]),
+        el("div", { className: "ba-terrain-tags" }, [
+          el("span", { className: "ba-badge ba-badge-turbo" }, [ammoTag]),
+          el("span", { className: "ba-badge ba-badge-energy" }, [`🔋 ${w.energyCost}/schot`]),
+        ]),
       ]);
       weaponGrid.appendChild(card);
     }
@@ -753,7 +841,10 @@ export function BotArenaUI({ root }) {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => { garageDraft.shield = sh.id; renderGarageTab(); playTap(); },
       }, [
-        el("span", { className: "ba-part-name" }, [sh.name]),
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [sh.name]),
+          el("span", { className: "ba-cost-pill" }, [`${sh.cost} Cr`]),
+        ]),
         el("span", { className: "ba-part-desc" }, [sh.description || ""]),
       ]);
       shieldGrid.appendChild(card);
@@ -771,7 +862,10 @@ export function BotArenaUI({ root }) {
         className: `ba-part-card${isSelected ? " is-selected" : ""}`,
         onClick: () => { garageDraft.module = m.id; renderGarageTab(); playTap(); },
       }, [
-        el("span", { className: "ba-part-name" }, [m.name]),
+        el("div", { className: "ba-part-head" }, [
+          el("span", { className: "ba-part-name" }, [m.name]),
+          el("span", { className: "ba-cost-pill" }, [`${m.cost} Cr`]),
+        ]),
         el("span", { className: "ba-part-desc" }, [m.description || ""]),
       ]);
       moduleGrid.appendChild(card);
@@ -781,14 +875,15 @@ export function BotArenaUI({ root }) {
 
     // Upgrade points
     const upgradeSection = el("div", { className: "ba-garage-section" });
-    upgradeSection.appendChild(el("h3", { className: "ba-section-title" }, ["Upgrade-punten"]));
+    upgradeSection.appendChild(el("h3", { className: "ba-section-title" }, [`Upgrade-punten (${UPGRADE_POINT_COST} Cr/pt)`]));
     const upgrades = garageDraft.upgrades || { hp: 0, speed: 0, damage: 0, energy: 0 };
     const totalSpent = (upgrades.hp || 0) + (upgrades.speed || 0) + (upgrades.damage || 0) + (upgrades.energy || 0);
-    upgradeSection.appendChild(el("p", { className: "ba-upgrade-info" }, [`Punten gebruikt: ${totalSpent}/${maxUpgradePts}`]));
+    upgradeSection.appendChild(el("p", { className: "ba-upgrade-info" }, [`Punten gebruikt: ${totalSpent}/${maxUpgradePts} · Energie vergroot ook Batterij & Magazijn!`]));
 
+    const upgLabels = { hp: "HP", speed: "SNELHEID", damage: "SCHADE", energy: "BATTERIJ/AMMO" };
     for (const key of ["hp", "speed", "damage", "energy"]) {
       const row = el("div", { className: "ba-upgrade-row" });
-      row.appendChild(el("span", { className: "ba-upgrade-label" }, [key.toUpperCase()]));
+      row.appendChild(el("span", { className: "ba-upgrade-label" }, [upgLabels[key]]));
       const minusBtn = el("button", { className: "ba-btn ba-btn-sm", onClick: () => adjustUpgrade(key, -1) }, ["−"]);
       row.appendChild(minusBtn);
       row.appendChild(el("span", { className: "ba-upgrade-val" }, [String(upgrades[key] || 0)]));
@@ -802,21 +897,32 @@ export function BotArenaUI({ root }) {
     const statSection = el("div", { className: "ba-garage-section" });
     statSection.appendChild(el("h3", { className: "ba-section-title" }, ["Stats"]));
     const stats = computeGarageStats(garageDraft);
-    for (const [label, value, max] of [["HP", stats.hp, 320], ["Snelheid", stats.speed, 220], ["Schade", stats.damage, 60], ["Schild", stats.shield, 80]]) {
+    for (const [label, value, max, text] of [
+      ["HP", stats.hp, 320, String(stats.hp)],
+      ["Snelheid", stats.speed, 220, String(stats.speed)],
+      ["Schade", stats.damage, 60, String(stats.damage)],
+      ["Schild", stats.shield, 80, String(stats.shield)],
+      ["Batterij", stats.battery, 200, `${stats.battery} Wh`],
+      ["Munitie", stats.ammo === null ? 24 : stats.ammo, 36, stats.ammo === null ? "∞" : `${stats.ammo}`],
+    ]) {
       const barRow = el("div", { className: "ba-stat-row" });
       barRow.appendChild(el("span", { className: "ba-stat-label" }, [label]));
       const bar = el("div", { className: "ba-bar ba-bar-stat" });
       bar.appendChild(el("div", { className: "ba-bar-fill ba-bar-fill-stat", style: `width:${Math.min(100, value / max * 100)}%` }));
       barRow.appendChild(bar);
-      barRow.appendChild(el("span", { className: "ba-stat-val" }, [String(Math.round(value))]));
+      barRow.appendChild(el("span", { className: "ba-stat-val" }, [text]));
       statSection.appendChild(barRow);
     }
     panel.appendChild(statSection);
 
     // Action buttons
     const actionRow = el("div", { className: "ba-garage-actions" });
-    actionRow.appendChild(el("button", { className: "ba-btn ba-btn-primary", onClick: () => saveGarageBot() }, ["💾 Opslaan"]));
-    actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => testGarageBot() }, ["⚔️ Test in Arena"]));
+    actionRow.appendChild(el("button", {
+      className: `ba-btn ba-btn-primary${!budgetCheck.ok ? " is-over-budget" : ""}`,
+      disabled: !budgetCheck.ok || undefined,
+      onClick: () => saveGarageBot(),
+    }, [budgetCheck.ok ? "💾 Opslaan" : `⚠️ Over budget (+${budgetCheck.overBy} Cr)`]));
+    actionRow.appendChild(el("button", { className: "ba-btn", disabled: !budgetCheck.ok || undefined, onClick: () => testGarageBot() }, ["⚔️ Test in Arena"]));
     actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => duplicateGarageBot() }, ["📋 Dupliceer"]));
     actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => shareGarageCode() }, ["📤 Deel Code"]));
     actionRow.appendChild(el("button", { className: "ba-btn", onClick: () => importGarageCode() }, ["📥 Import Code"]));
@@ -860,6 +966,8 @@ export function BotArenaUI({ root }) {
       speed: Math.round((chassis?.speed || 100) * (drive?.speedMult || 1) * (1 + (upgrades.speed || 0) * 0.08)),
       damage: Math.round((weapon?.damage || 12) * (1 + (upgrades.damage || 0) * 0.12)),
       shield: shield?.shieldMax || 0,
+      battery: Math.round((chassis?.energyMax || 100) * (1 + (upgrades.energy || 0) * 0.2)),
+      ammo: weapon?.maxAmmo === null ? null : Math.round((weapon?.maxAmmo || 16) * (1 + (upgrades.energy || 0) * 0.25)),
     };
   }
 
@@ -894,6 +1002,8 @@ export function BotArenaUI({ root }) {
 
   function saveGarageBot() {
     if (!garageDraft.name?.trim()) { playError(); return; }
+    const maxBudget = getBudgetForCampaign(campaignProgress);
+    if (!isWithinBudget(garageDraft, maxBudget).ok) { playError(); return; }
     const draftCopy = JSON.parse(JSON.stringify(garageDraft));
     if (!Array.isArray(draftCopy.program) || draftCopy.program.length === 0) {
       draftCopy.program = [{ condition: "always", action: "roam_attack" }];
