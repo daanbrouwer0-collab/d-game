@@ -284,8 +284,8 @@ describe('arenas.js', () => {
 
 describe('program.js', () => {
   describe('CONDITIONS', () => {
-    it('should have all 21 conditions', () => {
-      assert.equal(CONDITIONS.length, 21);
+    it('should have all 23 conditions', () => {
+      assert.equal(CONDITIONS.length, 23);
       assert.ok(CONDITIONS.includes('always'));
       assert.ok(CONDITIONS.includes('enemy_close'));
       assert.ok(CONDITIONS.includes('enemy_far'));
@@ -301,12 +301,14 @@ describe('program.js', () => {
       assert.ok(CONDITIONS.includes('enemy_shield_up'));
       assert.ok(CONDITIONS.includes('shield_broken'));
       assert.ok(CONDITIONS.includes('pickup_nearby'));
+      assert.ok(CONDITIONS.includes('enemy_visible'));
+      assert.ok(CONDITIONS.includes('enemy_lost'));
     });
   });
 
   describe('ACTIONS', () => {
-    it('should have all 17 actions', () => {
-      assert.equal(ACTIONS.length, 17);
+    it('should have all 19 actions', () => {
+      assert.equal(ACTIONS.length, 19);
       assert.ok(ACTIONS.includes('attack'));
       assert.ok(ACTIONS.includes('rush'));
       assert.ok(ACTIONS.includes('kite'));
@@ -319,6 +321,8 @@ describe('program.js', () => {
       assert.ok(ACTIONS.includes('dodge_dash'));
       assert.ok(ACTIONS.includes('grab_pickup'));
       assert.ok(ACTIONS.includes('drop_mine'));
+      assert.ok(ACTIONS.includes('search_sweep'));
+      assert.ok(ACTIONS.includes('ambush_hide'));
     });
 
     it('ACTION_META should have entries for all actions', () => {
@@ -342,8 +346,8 @@ describe('program.js', () => {
   });
 
   describe('PROGRAM_PRESETS', () => {
-    it('should have all 8 presets', () => {
-      assert.equal(PROGRAM_PRESETS.length, 8);
+    it('should have all 9 presets', () => {
+      assert.equal(PROGRAM_PRESETS.length, 9);
       const ids = PROGRAM_PRESETS.map((p) => p.id);
       assert.ok(ids.includes('sniper_kite'));
       assert.ok(ids.includes('berserker_ram'));
@@ -351,6 +355,7 @@ describe('program.js', () => {
       assert.ok(ids.includes('allround'));
       assert.ok(ids.includes('mine_trap'));
       assert.ok(ids.includes('powerup_hunter'));
+      assert.ok(ids.includes('spook_jager'));
     });
 
     it('should have valid rules', () => {
