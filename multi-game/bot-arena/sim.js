@@ -134,6 +134,7 @@ export function createBattle(botConfigA, botConfigB, arenaId, { seed = 1337, max
       {
         id: 'A',
         name: botConfigA.name || 'Bot A',
+        chassisId: botConfigA.chassis, // Added for renderer
         x: spawnA.x,
         y: spawnA.y,
         angle: spawnA.angle,
@@ -156,6 +157,7 @@ export function createBattle(botConfigA, botConfigB, arenaId, { seed = 1337, max
       {
         id: 'B',
         name: botConfigB.name || 'Bot B',
+        chassisId: botConfigB.chassis, // Added for renderer
         x: spawnB.x,
         y: spawnB.y,
         angle: spawnB.angle,
