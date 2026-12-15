@@ -48,7 +48,7 @@ export const GAMES = [
     image: "bot-arena/assets/cover.jpg",
     minPlayers: 1,
     maxPlayers: 1,
-    blurb: 'Bouw en programmeer je eigen vechtrobots met ALS→DAN tactieken en laat ze knokken in 4 arena\'s!',
+    blurb: 'Bouw en programmeer je eigen vechtrobots met sensoren, actuatoren & tactieken — strijd door 6 terrein-arena\'s en het 10-bazen kampioenschap!',
     tags: ["arena", "solo", "tactisch"],
   },
   {
