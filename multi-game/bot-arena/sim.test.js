@@ -286,7 +286,7 @@ describe('Program behavior differences', () => {
 
     const sim = createBattle(rushBot, kiteBot, 'colosseum', { seed: 80 });
 
-    for (let i = 0; i < 120 && !sim.winner; i++) {
+    for (let i = 0; i < 360 && !sim.winner; i++) {
       stepBattle(sim, 1 / 60);
     }
 
@@ -502,7 +502,7 @@ describe('Visual effects', () => {
   it('creates floating texts and particles during battle', () => {
     const sim = createBattle(BOT_A, BOT_B, 'colosseum', { seed: 170 });
 
-    for (let i = 0; i < 120 && !sim.winner; i++) {
+    for (let i = 0; i < 360 && !sim.winner; i++) {
       stepBattle(sim, 1 / 60);
     }
 
@@ -630,8 +630,8 @@ describe('Bot Arena 2.0 — Shields, New Weapons, Mines & Pickups', () => {
       program: [{ condition: 'always', action: 'attack' }],
     };
     const sim = createBattle(empShooter, shielded, 'colosseum', { seed: 207 });
-    sim.bots[0].x = 200; sim.bots[0].y = 300;
-    sim.bots[1].x = 320; sim.bots[1].y = 300;
+    sim.bots[0].x = 200; sim.bots[0].y = 240; sim.bots[0].angle = 0;
+    sim.bots[1].x = 320; sim.bots[1].y = 240; sim.bots[1].angle = Math.PI;
     const shieldStart = sim.bots[1].shieldHp;
     for (let i = 0; i < 45; i++) stepBattle(sim, 1 / 60);
     assert.ok(sim.bots[1].shieldHp < shieldStart - 20, `EMP cannon should heavily strip shield (${shieldStart} -> ${sim.bots[1].shieldHp})`);

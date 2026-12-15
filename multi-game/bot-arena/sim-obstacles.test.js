@@ -78,9 +78,9 @@ describe('Bot Arena 3.0 — Destructible Barricades & Reflector Pillars', () => 
 describe('Bot Arena 3.0 — Temporary Upgrades & Cover Actions', () => {
   it('rapid_fire pod halves weapon cooldown and decays over time', () => {
     const sim = createBattle(makeBot({ weapon: 'plasma' }), makeBot(), 'colosseum', { seed: 403 });
-    sim.pickups.push({ id: 'test-rf', kind: 'rapid_fire', x: 200, y: 300, r: 18, spawnTime: 0 });
-    sim.bots[0].x = 200; sim.bots[0].y = 300;
-    sim.bots[1].x = 300; sim.bots[1].y = 300;
+    sim.pickups.push({ id: 'test-rf', kind: 'rapid_fire', x: 200, y: 240, r: 18, spawnTime: 0 });
+    sim.bots[0].x = 200; sim.bots[0].y = 240; sim.bots[0].angle = 0;
+    sim.bots[1].x = 300; sim.bots[1].y = 240; sim.bots[1].angle = Math.PI;
     stepBattle(sim, 1 / 60);
     assert.ok(sim.bots[0].tempUpgrades.rapid_fire > 5.5, 'rapid_fire timer should activate');
     assert.ok(sim.bots[0].stats.upgradesGrabbed >= 1);
@@ -93,8 +93,8 @@ describe('Bot Arena 3.0 — Temporary Upgrades & Cover Actions', () => {
     simNormal.bots[1].shieldHp = 0;
     simArmor.bots[1].shieldHp = 0;
     simArmor.bots[1].tempUpgrades.heavy_armor = 6.0;
-    simNormal.bots[0].x = 200; simNormal.bots[0].y = 300; simNormal.bots[1].x = 350; simNormal.bots[1].y = 300;
-    simArmor.bots[0].x = 200; simArmor.bots[0].y = 300; simArmor.bots[1].x = 350; simArmor.bots[1].y = 300;
+    simNormal.bots[0].x = 200; simNormal.bots[0].y = 240; simNormal.bots[0].angle = 0; simNormal.bots[1].x = 340; simNormal.bots[1].y = 240;
+    simArmor.bots[0].x = 200; simArmor.bots[0].y = 240; simArmor.bots[0].angle = 0; simArmor.bots[1].x = 340; simArmor.bots[1].y = 240;
 
     const hpN0 = simNormal.bots[1].hp;
     const hpA0 = simArmor.bots[1].hp;
@@ -110,8 +110,8 @@ describe('Bot Arena 3.0 — Temporary Upgrades & Cover Actions', () => {
     const sim = createBattle(makeBot({ weapon: 'railgun' }), makeBot({ chassis: 'tank' }), 'colosseum', { seed: 405, enablePickups: false });
     sim.bots[0].hp = 50;
     sim.bots[0].tempUpgrades.vampiric = 6.0;
-    sim.bots[0].x = 200; sim.bots[0].y = 300;
-    sim.bots[1].x = 340; sim.bots[1].y = 300;
+    sim.bots[0].x = 200; sim.bots[0].y = 240; sim.bots[0].angle = 0;
+    sim.bots[1].x = 340; sim.bots[1].y = 240; sim.bots[1].angle = Math.PI;
     stepBattle(sim, 1 / 60);
     assert.ok(sim.bots[0].hp > 58, `Vampiric railgun shot should heal attacker: 50 -> ${sim.bots[0].hp}`);
   });

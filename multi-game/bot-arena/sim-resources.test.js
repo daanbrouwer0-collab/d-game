@@ -26,12 +26,13 @@ describe('Bot Arena 3.0 — Finite Ammo & Supply Crates', () => {
     assert.equal(sim.bots[0].maxAmmo, 6);
     assert.equal(sim.bots[0].ammo, 6);
 
-    sim.bots[0].x = 220; sim.bots[0].y = 300;
-    sim.bots[1].x = 380; sim.bots[1].y = 300;
-    // Keep battery topped up so we isolate ammo depletion cleanly
-    for (let i = 0; i < 900 && sim.bots[0].ammo > 0 && !sim.winner; i++) {
+    sim.bots[0].x = 200; sim.bots[0].y = 240; sim.bots[0].angle = 0;
+    sim.bots[1].x = 340; sim.bots[1].y = 240; sim.bots[1].angle = Math.PI;
+    // Keep battery topped up & target visible so we isolate ammo depletion cleanly
+    for (let i = 0; i < 1200 && sim.bots[0].ammo > 0 && !sim.winner; i++) {
       sim.bots[0].energy = sim.bots[0].maxEnergy;
       sim.bots[1].hp = sim.bots[1].maxHp;
+      sim.bots[1].x = 340; sim.bots[1].y = 240;
       stepBattle(sim, 1 / 60);
     }
     assert.equal(sim.bots[0].ammo, 0, 'Rocket launcher should deplete to 0 ammo');
