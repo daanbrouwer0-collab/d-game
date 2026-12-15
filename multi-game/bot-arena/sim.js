@@ -1,4 +1,4 @@
-// multi-game/bot-arena/sim.js — Bot Arena 2.0 pure deterministic 2D physics, terrain, sensor & actuator simulation
+// multi-game/bot-arena/sim.js — Bot Arena 3.0 pure deterministic 2D physics, ammo, battery, obstacles & upgrades simulation
 
 import {
   getChassis,
@@ -10,7 +10,7 @@ import {
   DRIVETRAINS,
   SHIELDS,
 } from './parts.js';
-import { getArena, getTerrainEffectsAt, ARENA_SIZE } from './arenas.js';
+import { getArena, getTerrainEffectsAt, cloneArenaObstacles, ARENA_SIZE } from './arenas.js';
 import { evaluateProgram } from './program.js';
 
 /**
@@ -28,9 +28,6 @@ export function createRng(seed) {
   };
 }
 
-/**
- * Sanitize upgrades allowing bonus campaign upgrade caps (default cap 8 in sim).
- */
 function sanitizeSimUpgrades(raw, maxPoints = 8) {
   const keys = ['hp', 'speed', 'damage', 'energy'];
   const out = { hp: 0, speed: 0, damage: 0, energy: 0 };
@@ -45,7 +42,7 @@ function sanitizeSimUpgrades(raw, maxPoints = 8) {
 }
 
 /**
- * Check if there is a clear line of sight between two points.
+ * Check if there is a clear line of sight between two points (ignoring destroyed obstacles).
  */
 export function hasLineOfSight(ax, ay, bx, by, obstacles) {
   const dx = bx - ax;
@@ -54,6 +51,7 @@ export function hasLineOfSight(ax, ay, bx, by, obstacles) {
   if (dist === 0) return true;
 
   for (const obs of obstacles || []) {
+    if (obs.destroyed) continue;
     if (obs.r !== undefined) {
       const l2 = dx * dx + dy * dy;
       let t = ((obs.x - ax) * dx + (obs.y - ay) * dy) / l2;
@@ -106,12 +104,11 @@ function normalizeAngle(a) {
   return out;
 }
 
+const SUPPLY_KINDS = ['ammo_crate', 'battery_cell'];
+const UPGRADE_KINDS = ['rapid_fire', 'heavy_armor', 'overdrive', 'vampiric', 'medkit', 'shield_cell'];
+
 /**
- * Initialize a new Bot Arena 2.0 battle simulation.
- * @param {object} botConfigA
- * @param {object} botConfigB
- * @param {string} arenaId
- * @param {object} opts
+ * Initialize a new Bot Arena 3.0 battle simulation.
  */
 export function createBattle(
   botConfigA,
@@ -144,13 +141,13 @@ export function createBattle(
     const hasExplicitShield = typeof cfg.shield === 'string' && Boolean(getShield(cfg.shield));
     const shieldSpec = hasExplicitShield ? getShield(cfg.shield) : SHIELDS[0];
 
-    // Preserve legacy sensor behavior when cfg.sensors is omitted in older unit tests
     const sensors = Array.isArray(cfg.sensors) ? [...cfg.sensors] : undefined;
     const hasRadar = Array.isArray(sensors) && sensors.includes('radar');
     const radarBonus = hasRadar ? (getSensor('radar')?.rangeBonus || 0.15) : 0;
 
     const maxHp = Math.round(chassis.maxHp * hpScale * (1 + upg.hp * 0.15));
     const maxShieldHp = hasExplicitShield ? (shieldSpec.shieldMax || 0) : (cfg.shield === null ? 0 : (shieldSpec.shieldMax || 0));
+    const maxEnergy = Math.round(chassis.energyMax * (1 + upg.energy * 0.2));
     const baseSpeed =
       chassis.speed *
       (drivetrain.speedMult || 1) *
@@ -161,10 +158,15 @@ export function createBattle(
       chassis.armor + (drivetrain.armorBonus || 0) + (shieldSpec.armorBonus || 0)
     );
 
+    const maxAmmo = weapon.maxAmmo === null || weapon.maxAmmo === undefined
+      ? null
+      : Math.round(weapon.maxAmmo * (1 + upg.energy * 0.25));
+
     const effWeapon = {
       ...weapon,
       damage: Math.round(weapon.damage * (1 + upg.damage * 0.12)),
       range: Math.round(weapon.range * (1 + radarBonus)),
+      ammoCost: weapon.ammoCost ?? (maxAmmo === null ? 0 : 1),
     };
 
     return {
@@ -187,18 +189,23 @@ export function createBattle(
       shieldHp: maxShieldHp,
       maxShieldHp,
       lastDamageTime: -99,
-      energy: chassis.energyMax,
-      maxEnergy: chassis.energyMax,
+      energy: maxEnergy,
+      maxEnergy,
+      lowBattery: false,
       regenRate: chassis.energyRegen * (1 + upg.energy * 0.15),
+      ammo: maxAmmo,
+      maxAmmo,
+      lastEmptyLog: -99,
       speed: baseSpeed,
       radius: chassis.radius,
       armor: totalArmor,
       weapon: effWeapon,
       module: mod,
       program: cfg.program || [],
-      cooldowns: { weapon: 0, module: 0 },
+      cooldowns: { weapon: 0, module: 0, ram: 0 },
       moduleCooldown: 0,
       activeModules: {},
+      tempUpgrades: { rapid_fire: 0, heavy_armor: 0, vampiric: 0 },
       dashCooldown: 0,
       dashTimer: 0,
       burnTimer: 0,
@@ -215,7 +222,7 @@ export function createBattle(
       activeRuleLabel: 'Klaar voor start',
       lastRuleCondition: 'always',
       lastRuleAction: 'attack',
-      targetX: enemyPlaceholderX(spawn),
+      targetX: ARENA_SIZE - spawn.x,
       targetY: spawn.y,
       stats: {
         damageDealt: 0,
@@ -226,28 +233,34 @@ export function createBattle(
         shotsFired: 0,
         hitsLanded: 0,
         pickupsGrabbed: 0,
+        cratesGrabbed: 0,
+        upgradesGrabbed: 0,
+        barricadesBroken: 0,
+        ricochets: 0,
         distanceTraveled: 0,
         ruleCounts: {},
       },
     };
   }
 
-  function enemyPlaceholderX(spawn) {
-    return ARENA_SIZE - spawn.x;
-  }
+  const obstacles = cloneArenaObstacles(arena);
+  const supplySpawns = Array.isArray(arena.supplySpawns) && arena.supplySpawns.length
+    ? [...arena.supplySpawns]
+    : [...(arena.pickupSpawns || [])];
 
-  return {
+  const sim = {
     time: 0,
     maxTime,
     arenaId,
     arena,
     enablePickups,
-    obstacles: [...(arena.obstacles || [])],
+    obstacles,
     terrains: [...(arena.terrains || [])],
     hazards: [...(arena.hazards || [])],
     waypoints: [...(arena.waypoints || [])],
     pickupSpawns: [...(arena.pickupSpawns || [])],
-    nextPickupTime: 3.5,
+    supplySpawns,
+    nextPickupTime: 4.0,
     pickupSeq: 0,
     mineSeq: 0,
     rng: createRng(seed),
@@ -267,6 +280,41 @@ export function createBattle(
       buildBotState('B', botConfigB, chassisB, weaponB, moduleB, spawnB, upgB, '#f0b45a', -1),
     ],
   };
+
+  // Seed initial ammo & battery supply crates at battle start when pickups enabled
+  if (enablePickups && supplySpawns.length > 0) {
+    spawnPickupAt(sim, 'ammo_crate', supplySpawns[0].x, supplySpawns[0].y, true);
+    if (supplySpawns.length > 1) {
+      spawnPickupAt(sim, 'battery_cell', supplySpawns[1].x, supplySpawns[1].y, true);
+    }
+  }
+
+  return sim;
+}
+
+function spawnPickupAt(sim, kind, x, y, silent = false) {
+  sim.pickupSeq += 1;
+  sim.pickups.push({
+    id: `pk-${sim.pickupSeq}`,
+    kind,
+    x,
+    y,
+    r: 18,
+    spawnTime: sim.time,
+  });
+  if (!silent) {
+    const labels = {
+      ammo_crate: 'Munitie-kist',
+      battery_cell: 'Batterij-cel',
+      medkit: 'Medkit',
+      overdrive: 'Overdrive',
+      shield_cell: 'Schild-Cel',
+      rapid_fire: 'Snelvuur-Upgrade',
+      heavy_armor: 'Titan-Pantser',
+      vampiric: 'Reparatie-Laser',
+    };
+    logBattle(sim, `📦 ${labels[kind] || kind} verschenen in de arena!`);
+  }
 }
 
 /**
@@ -281,7 +329,7 @@ export function stepBattle(sim, dt) {
   // 1. Arena terrain & hazard effects
   applyArenaEffects(sim, step);
 
-  // 2. Spawn & check arena power-ups
+  // 2. Spawn & collect supply crates / temporary upgrades
   updatePickups(sim, step);
 
   // 3. Evaluate bot programs
@@ -294,11 +342,11 @@ export function stepBattle(sim, dt) {
   recordRuleTelemetry(botA, actionA);
   recordRuleTelemetry(botB, actionB);
 
-  // 4. Execute bot actions (movement, sensors, weapons, modules)
+  // 4. Execute bot actions
   executeBotAction(sim, botA, botB, actionA, step);
   executeBotAction(sim, botB, botA, actionB, step);
 
-  // 5. Resolve bot-to-bot separation so bots bounce/orbit instead of overlapping
+  // 5. Bot-to-bot separation
   separateBots(botA, botB);
 
   // 6. Update mines, projectiles, beams
@@ -326,7 +374,6 @@ function applyArenaEffects(sim, dt) {
     const fx = getTerrainEffectsAt(sim.arena, bot.x, bot.y);
     bot.terrainState = fx;
 
-    // Lava DPS scaled by drivetrain lavaResist
     let lavaDps = fx.inLava ? fx.lavaDps : 0;
     if (!fx.inLava && Array.isArray(sim.hazards)) {
       for (const h of sim.hazards) {
@@ -337,11 +384,13 @@ function applyArenaEffects(sim, dt) {
     }
     if (lavaDps > 0) {
       const resist = bot.drivetrainSpec?.lavaResist || 0;
-      const effDps = lavaDps * (1 - resist);
-      damageBot(sim, bot, effDps * dt, 'Lava', { bypassShield: true, isHazard: true, bypassArmor: false });
+      damageBot(sim, bot, lavaDps * (1 - resist) * dt, 'Lava', {
+        bypassShield: true,
+        isHazard: true,
+        bypassArmor: false,
+      });
     }
 
-    // Energy pad regeneration (energy + shield + optional heal)
     let energyRate = fx.onEnergy ? fx.energyPerSec : 0;
     let healRate = 0;
     for (const h of sim.hazards || []) {
@@ -358,7 +407,6 @@ function applyArenaEffects(sim, dt) {
       if (healRate > 0) healBot(sim, bot, healRate * dt);
     }
 
-    // Boost sparks visual
     if (fx.onBoost && sim.rng() < dt * 8) {
       addParticles(sim, bot.x, bot.y, '#6eb5ff', 1);
     }
@@ -366,29 +414,33 @@ function applyArenaEffects(sim, dt) {
 }
 
 function updatePickups(sim, dt) {
-  if (!sim.enablePickups || !sim.pickupSpawns.length) return;
+  if (!sim.enablePickups) return;
 
-  // Spawn new pickup on schedule (max 2 active at once)
-  if (sim.time >= sim.nextPickupTime && sim.pickups.length < 2) {
+  // Periodic spawn alternating supplies & temporary upgrades (max 4 active)
+  if (sim.time >= sim.nextPickupTime && sim.pickups.length < 4) {
+    const spawnPool = sim.pickupSeq % 2 === 0 && sim.pickupSpawns.length
+      ? sim.pickupSpawns
+      : (sim.supplySpawns.length ? sim.supplySpawns : sim.pickupSpawns);
+
     const occupied = new Set(sim.pickups.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`));
-    const open = sim.pickupSpawns.filter((sp) => !occupied.has(`${Math.round(sp.x)},${Math.round(sp.y)}`));
+    const open = spawnPool.filter((sp) => !occupied.has(`${Math.round(sp.x)},${Math.round(sp.y)}`));
+
     if (open.length > 0) {
       const spot = open[sim.pickupSeq % open.length];
-      const kinds = ['medkit', 'overdrive', 'shield_cell'];
-      const kind = kinds[sim.pickupSeq % kinds.length];
-      sim.pickupSeq += 1;
-      sim.pickups.push({
-        id: `pk-${sim.pickupSeq}`,
-        kind,
-        x: spot.x,
-        y: spot.y,
-        r: 18,
-        spawnTime: sim.time,
-      });
-      const label = kind === 'medkit' ? 'Medkit' : kind === 'overdrive' ? 'Overdrive' : 'Schild-Cel';
-      logBattle(sim, `📦 Power-up verschenen: ${label}!`);
+      const hasAmmoCrate = sim.pickups.some((p) => p.kind === 'ammo_crate');
+      const hasBattery = sim.pickups.some((p) => p.kind === 'battery_cell');
+
+      let kind;
+      if (!hasAmmoCrate && sim.pickupSeq % 3 === 0) {
+        kind = 'ammo_crate';
+      } else if (!hasBattery && sim.pickupSeq % 3 === 1) {
+        kind = 'battery_cell';
+      } else {
+        kind = UPGRADE_KINDS[sim.pickupSeq % UPGRADE_KINDS.length];
+      }
+      spawnPickupAt(sim, kind, spot.x, spot.y, false);
     }
-    sim.nextPickupTime = sim.time + 7.5;
+    sim.nextPickupTime = sim.time + 6.0;
   }
 
   // Check pickup collection
@@ -407,45 +459,89 @@ function updatePickups(sim, dt) {
 
 function applyPickup(sim, bot, pk) {
   bot.stats.pickupsGrabbed += 1;
-  if (pk.kind === 'medkit') {
+  let color = '#6eb5ff';
+
+  if (pk.kind === 'ammo_crate') {
+    bot.stats.cratesGrabbed += 1;
+    color = '#f0b45a';
+    if (bot.maxAmmo !== null) {
+      const refill = Math.max(4, Math.ceil(bot.maxAmmo * 0.65));
+      bot.ammo = Math.min(bot.maxAmmo, bot.ammo + refill);
+      addFloatingText(sim, bot.x, bot.y - 16, `+${refill} AMMO`, color);
+      logBattle(sim, `🔫 ${bot.name} pakt Munitie-kist (+${refill} kogels).`);
+    } else {
+      // Melee bots still get a small battery boost from supply crates
+      bot.energy = Math.min(bot.maxEnergy, bot.energy + 25);
+      addFloatingText(sim, bot.x, bot.y - 16, '+25 BATTERIJ', color);
+      logBattle(sim, `📦 ${bot.name} benut voorraadkist (+25 batterij).`);
+    }
+  } else if (pk.kind === 'battery_cell') {
+    bot.stats.cratesGrabbed += 1;
+    color = '#22d3ee';
+    bot.energy = Math.min(bot.maxEnergy, bot.energy + 55);
+    bot.lowBattery = bot.energy / bot.maxEnergy < 0.25;
+    addFloatingText(sim, bot.x, bot.y - 16, '+55 BATTERIJ', color);
+    logBattle(sim, `🔋 ${bot.name} laadt op met Batterij-cel (+55)!`);
+  } else if (pk.kind === 'medkit') {
+    bot.stats.upgradesGrabbed += 1;
+    color = '#3d9a7a';
     healBot(sim, bot, 45);
-    addParticles(sim, pk.x, pk.y, '#3d9a7a', 12);
-    addFloatingText(sim, bot.x, bot.y - 16, '+45 HP', '#3d9a7a');
+    addFloatingText(sim, bot.x, bot.y - 16, '+45 HP', color);
     logBattle(sim, `💚 ${bot.name} pakt Medkit (+45 HP).`);
   } else if (pk.kind === 'overdrive') {
-    bot.overdriveTimer = 5.0;
-    addParticles(sim, pk.x, pk.y, '#f0b45a', 14);
-    addFloatingText(sim, bot.x, bot.y - 16, 'OVERDRIVE!', '#f0b45a');
+    bot.stats.upgradesGrabbed += 1;
+    color = '#f0b45a';
+    bot.overdriveTimer = 6.0;
+    addFloatingText(sim, bot.x, bot.y - 16, 'OVERDRIVE!', color);
     logBattle(sim, `⚡ ${bot.name} pakt Overdrive (+35% snelheid & schade)!`);
   } else if (pk.kind === 'shield_cell') {
-    const targetShield = Math.max(bot.maxShieldHp, 50);
-    bot.maxShieldHp = targetShield;
+    bot.stats.upgradesGrabbed += 1;
+    color = '#6eb5ff';
+    bot.maxShieldHp = Math.max(bot.maxShieldHp, 50);
     bot.shieldHp = Math.min(bot.maxShieldHp, bot.shieldHp + 50);
-    bot.energy = Math.min(bot.maxEnergy, bot.energy + 40);
-    addParticles(sim, pk.x, pk.y, '#6eb5ff', 14);
-    addFloatingText(sim, bot.x, bot.y - 16, '+50 SCHILD', '#6eb5ff');
-    logBattle(sim, `🛡️ ${bot.name} pakt Schild-Cel (+50 schild, +40 energie).`);
+    bot.energy = Math.min(bot.maxEnergy, bot.energy + 35);
+    addFloatingText(sim, bot.x, bot.y - 16, '+50 SCHILD', color);
+    logBattle(sim, `🛡️ ${bot.name} pakt Schild-Cel (+50 schild).`);
+  } else if (pk.kind === 'rapid_fire') {
+    bot.stats.upgradesGrabbed += 1;
+    color = '#ff7b29';
+    bot.tempUpgrades.rapid_fire = 6.0;
+    addFloatingText(sim, bot.x, bot.y - 16, '🔥 SNELVUUR!', color);
+    logBattle(sim, `🔥 ${bot.name} pakt Snelvuur-upgrade (2x vuursnelheid)!`);
+  } else if (pk.kind === 'heavy_armor') {
+    bot.stats.upgradesGrabbed += 1;
+    color = '#38bdf8';
+    bot.tempUpgrades.heavy_armor = 6.0;
+    addFloatingText(sim, bot.x, bot.y - 16, '🛡️ TITAN!', color);
+    logBattle(sim, `🛡️ ${bot.name} activeert Titan-Pantser (+10 pantser, -40% schade)!`);
+  } else if (pk.kind === 'vampiric') {
+    bot.stats.upgradesGrabbed += 1;
+    color = '#f43f5e';
+    bot.tempUpgrades.vampiric = 6.0;
+    addFloatingText(sim, bot.x, bot.y - 16, '🩸 VAMPIRIC!', color);
+    logBattle(sim, `🩸 ${bot.name} pakt Reparatie-Laser (40% lifesteal)!`);
   }
-  sim.shockwaves.push({
-    x: pk.x,
-    y: pk.y,
-    r: 4,
-    maxR: 42,
-    color: pk.kind === 'medkit' ? '#3d9a7a' : pk.kind === 'overdrive' ? '#f0b45a' : '#6eb5ff',
-    life: 0.3,
-    maxLife: 0.3,
-  });
+
+  addParticles(sim, pk.x, pk.y, color, 12);
+  sim.shockwaves.push({ x: pk.x, y: pk.y, r: 4, maxR: 42, color, life: 0.3, maxLife: 0.3 });
 }
 
 function updateTimers(sim, bot, dt) {
   if (bot.cooldowns.weapon > 0) bot.cooldowns.weapon = Math.max(0, bot.cooldowns.weapon - dt);
   if (bot.cooldowns.module > 0) bot.cooldowns.module = Math.max(0, bot.cooldowns.module - dt);
+  if (bot.cooldowns.ram > 0) bot.cooldowns.ram = Math.max(0, bot.cooldowns.ram - dt);
   bot.moduleCooldown = bot.cooldowns.module;
 
   if (bot.dashCooldown > 0) bot.dashCooldown = Math.max(0, bot.dashCooldown - dt);
   if (bot.dashTimer > 0) bot.dashTimer = Math.max(0, bot.dashTimer - dt);
   if (bot.empSlowTimer > 0) bot.empSlowTimer = Math.max(0, bot.empSlowTimer - dt);
   if (bot.overdriveTimer > 0) bot.overdriveTimer = Math.max(0, bot.overdriveTimer - dt);
+
+  for (const k of ['rapid_fire', 'heavy_armor', 'vampiric']) {
+    if (bot.tempUpgrades[k] > 0) {
+      bot.tempUpgrades[k] = Math.max(0, bot.tempUpgrades[k] - dt);
+    }
+  }
 
   bot.strafeFlipTimer -= dt;
   if (bot.strafeFlipTimer <= 0) {
@@ -460,21 +556,16 @@ function updateTimers(sim, bot, dt) {
     }
   }
 
-  // Burn DoT from flamethrower
   if (bot.burnTimer > 0) {
     bot.burnTimer = Math.max(0, bot.burnTimer - dt);
-    const burnAmt = (bot.burnDps || 8) * dt;
-    damageBot(sim, bot, burnAmt, bot.burnSource || 'Vlam', {
+    damageBot(sim, bot, (bot.burnDps || 8) * dt, bot.burnSource || 'Vlam', {
       isDot: true,
       bypassArmor: true,
       damageType: 'weapon',
     });
-    if (sim.rng() < dt * 10) {
-      addParticles(sim, bot.x, bot.y, '#ff7b29', 1);
-    }
+    if (sim.rng() < dt * 10) addParticles(sim, bot.x, bot.y, '#ff7b29', 1);
   }
 
-  // Shield passive regeneration (energy_shield)
   if (
     bot.shieldSpec?.shieldRegen &&
     bot.maxShieldHp > 0 &&
@@ -484,7 +575,6 @@ function updateTimers(sim, bot, dt) {
     bot.shieldHp = Math.min(bot.maxShieldHp, bot.shieldHp + bot.shieldSpec.shieldRegen * dt);
   }
 
-  // Passive HP regen (nano_hull)
   if (bot.shieldSpec?.hpRegen && bot.hp > 0 && bot.hp < bot.maxHp) {
     healBot(sim, bot, bot.shieldSpec.hpRegen * dt, { silent: true });
   }
@@ -496,25 +586,27 @@ function getEffectiveSpeed(bot) {
   if (bot.activeModules.emp) spd *= 0.5;
   if (bot.empSlowTimer > 0) spd *= 0.6;
   if (bot.overdriveTimer > 0) spd *= 1.35;
+  if (bot.energy < bot.maxEnergy * 0.1) spd *= 0.65; // Low-battery power-saving mode
 
   const fx = bot.terrainState || {};
   if (fx.inMud) {
     const mudResist = bot.drivetrainSpec?.mudResist || 0;
     spd *= 1 - 0.48 * (1 - mudResist);
   }
-  if (fx.onBoost) {
-    spd *= 1.45;
-  }
+  if (fx.onBoost) spd *= 1.45;
   return spd;
 }
 
 function executeBotAction(sim, bot, enemy, actionResult, dt) {
   updateTimers(sim, bot, dt);
 
-  // Energy regen
-  bot.energy = Math.min(bot.maxEnergy, bot.energy + (bot.regenRate || 0) * dt);
+  // Real battery balance: trickle dynamo regen minus sensor power draw
+  const sensorCount = Array.isArray(bot.sensors) ? bot.sensors.length : 0;
+  const trickle = (bot.regenRate || 0) * 0.38;
+  const sensorDrain = sensorCount * 0.25;
+  bot.energy = Math.max(0, Math.min(bot.maxEnergy, bot.energy + (trickle - sensorDrain) * dt));
+  bot.lowBattery = bot.energy / bot.maxEnergy < 0.25;
 
-  // Repair module active healing
   if (bot.activeModules.repair) {
     healBot(sim, bot, (bot.module.power || 8) * dt);
   }
@@ -525,19 +617,26 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
   const hasLos = hasLineOfSight(bot.x, bot.y, enemy.x, enemy.y, sim.obstacles);
   const effSpeed = getEffectiveSpeed(bot);
 
-  // Handle module / mine / dash activation
   if (action === 'use_module') {
-    if (bot.cooldowns.module <= 0 && bot.energy >= bot.module.energyCost) {
+    if (
+      bot.energy >= bot.maxEnergy * 0.1 &&
+      bot.cooldowns.module <= 0 &&
+      bot.energy >= bot.module.energyCost
+    ) {
       activateModule(sim, bot, enemy);
     }
-    // Keep maneuvering while using module
     steerOrbitWeave(sim, bot, enemy, effSpeed, distToEnemy, angleToEnemy, dt);
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
 
   if (action === 'drop_mine') {
-    if (bot.module.id === 'mine' && bot.cooldowns.module <= 0 && bot.energy >= bot.module.energyCost) {
+    if (
+      bot.module.id === 'mine' &&
+      bot.energy >= bot.maxEnergy * 0.1 &&
+      bot.cooldowns.module <= 0 &&
+      bot.energy >= bot.module.energyCost
+    ) {
       dropMine(sim, bot);
     }
     steerAwayWithWeave(sim, bot, enemy, effSpeed, angleToEnemy, dt);
@@ -546,10 +645,10 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
   }
 
   if (action === 'dodge_dash') {
-    if (bot.drivetrainSpec?.canDash && bot.dashCooldown <= 0) {
+    if (bot.drivetrainSpec?.canDash && bot.dashCooldown <= 0 && bot.energy >= 10) {
+      bot.energy = Math.max(0, bot.energy - 10);
       performJumpDash(sim, bot, enemy, angleToEnemy);
     } else {
-      // Sharp evasive strafe
       const dodgeAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
       moveWithMomentum(
         sim,
@@ -565,14 +664,81 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
     return;
   }
 
+  if (action === 'seek_ammo') {
+    const crate = findNearestPickupByKinds(sim, bot, ['ammo_crate']);
+    if (crate) moveWithMomentum(sim, bot, crate.x, crate.y, effSpeed, dt, angleToEnemy);
+    else steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+    tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
+  if (action === 'seek_battery') {
+    const cell = findNearestPickupByKinds(sim, bot, ['battery_cell']);
+    const pad = findNearestEnergyPad(sim, bot);
+    const target = pickCloser(bot, cell, pad);
+    if (target) moveWithMomentum(sim, bot, target.x, target.y, effSpeed, dt, angleToEnemy);
+    else steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+    tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
+  if (action === 'seek_upgrade') {
+    const pod = findNearestPickupByKinds(sim, bot, UPGRADE_KINDS);
+    if (pod) moveWithMomentum(sim, bot, pod.x, pod.y, effSpeed, dt, angleToEnemy);
+    else steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+    tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
   if (action === 'grab_pickup') {
-    const pk = findNearestPickup(sim, bot);
-    if (pk) {
-      moveWithMomentum(sim, bot, pk.x, pk.y, effSpeed, dt, angleToEnemy);
+    const pk = findNearestPickupByKinds(sim, bot, null);
+    if (pk) moveWithMomentum(sim, bot, pk.x, pk.y, effSpeed, dt, angleToEnemy);
+    else steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+    tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
+  if (action === 'peek_cover') {
+    // Duck behind nearest obstacle while weapon cools down or HP is low; peek out sideways to fire when ready!
+    const readyToShoot =
+      bot.cooldowns.weapon <= 0.15 &&
+      bot.energy >= bot.weapon.energyCost &&
+      (bot.maxAmmo === null || bot.ammo > 0);
+    if (readyToShoot && !hasLos) {
+      const peekAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
+      moveWithMomentum(
+        sim,
+        bot,
+        bot.x + Math.cos(peekAngle) * 110,
+        bot.y + Math.sin(peekAngle) * 110,
+        effSpeed,
+        dt,
+        angleToEnemy
+      );
+    } else if (!readyToShoot) {
+      const cover = findCoverSpot(sim, bot, enemy);
+      if (cover) moveWithMomentum(sim, bot, cover.x, cover.y, effSpeed, dt, angleToEnemy);
+      else steerAwayWithWeave(sim, bot, enemy, effSpeed, angleToEnemy, dt);
     } else {
-      steerPatrol(sim, bot, effSpeed, dt, angleToEnemy);
+      steerOrbitWeave(sim, bot, enemy, effSpeed * 0.85, distToEnemy, angleToEnemy, dt);
     }
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
+    return;
+  }
+
+  if (action === 'ram_melee') {
+    // Emergency ram charge — deals melee impact damage even at 0 ammo!
+    moveWithMomentum(sim, bot, enemy.x, enemy.y, effSpeed * 1.12, dt, angleToEnemy);
+    const newDist = Math.hypot(enemy.x - bot.x, enemy.y - bot.y);
+    if (newDist <= bot.radius + enemy.radius + 10 && bot.cooldowns.ram <= 0) {
+      bot.cooldowns.ram = 0.9;
+      const ramDmg = 12 + bot.armor * 0.8;
+      damageBot(sim, enemy, ramDmg, bot.name, { isMelee: true, attacker: bot, damageType: 'weapon' });
+      applyKnockback(sim, enemy, angleToEnemy, 18);
+      addParticles(sim, (bot.x + enemy.x) / 2, (bot.y + enemy.y) / 2, '#f0b45a', 10);
+      addFloatingText(sim, enemy.x, enemy.y - 16, 'RAM!', '#f0b45a');
+      logBattle(sim, `💥 ${bot.name} ramt ${enemy.name}!`);
+    }
     return;
   }
 
@@ -604,11 +770,8 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
 
   if (action === 'take_cover') {
     const cover = findCoverSpot(sim, bot, enemy);
-    if (cover) {
-      moveWithMomentum(sim, bot, cover.x, cover.y, effSpeed, dt, angleToEnemy);
-    } else {
-      steerAwayWithWeave(sim, bot, enemy, effSpeed, angleToEnemy, dt);
-    }
+    if (cover) moveWithMomentum(sim, bot, cover.x, cover.y, effSpeed, dt, angleToEnemy);
+    else steerAwayWithWeave(sim, bot, enemy, effSpeed, angleToEnemy, dt);
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
@@ -621,15 +784,20 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
 
   if (action === 'strafe') {
     const strafeAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
-    const tx = bot.x + Math.cos(strafeAngle) * 110;
-    const ty = bot.y + Math.sin(strafeAngle) * 110;
-    moveWithMomentum(sim, bot, tx, ty, effSpeed, dt, angleToEnemy);
+    moveWithMomentum(
+      sim,
+      bot,
+      bot.x + Math.cos(strafeAngle) * 110,
+      bot.y + Math.sin(strafeAngle) * 110,
+      effSpeed,
+      dt,
+      angleToEnemy
+    );
     tryAttack(sim, bot, enemy, distToEnemy, hasLos);
     return;
   }
 
   if (action === 'rush') {
-    // Charge toward enemy with slight flanking offset when blocked
     if (!hasLos) {
       const flank = angleToEnemy + bot.strafeDir * 0.9;
       moveWithMomentum(
@@ -658,7 +826,7 @@ function executeBotAction(sim, bot, enemy, actionResult, dt) {
     return;
   }
 
-  // Default: 'attack' or 'roam_attack' — active tactical roaming + orbiting while firing!
+  // Default: 'attack' or 'roam_attack'
   steerOrbitWeave(sim, bot, enemy, effSpeed, distToEnemy, angleToEnemy, dt);
   tryAttack(sim, bot, enemy, distToEnemy, hasLos);
 }
@@ -675,26 +843,27 @@ function steerOrbitWeave(sim, bot, enemy, speed, distToEnemy, angleToEnemy, dt) 
 
   let moveAngle;
   if (!hasLos) {
-    // Navigate around blocking obstacle toward enemy
     moveAngle = angleToEnemy + bot.strafeDir * 0.95;
   } else if (distToEnemy > idealRange + 28) {
-    // Close in diagonally (never straight stationary line)
     moveAngle = angleToEnemy + bot.strafeDir * 0.42;
   } else if (distToEnemy < idealRange * 0.55 && bot.weapon.kind !== 'melee') {
-    // Back-strafe diagonally to maintain tactical spacing
     moveAngle = angleToEnemy + bot.strafeDir * 2.1;
   } else {
-    // Smooth combat orbit around opponent!
     moveAngle = angleToEnemy + bot.strafeDir * (Math.PI / 2);
   }
 
-  const tx = bot.x + Math.cos(moveAngle) * 120;
-  const ty = bot.y + Math.sin(moveAngle) * 120;
-  moveWithMomentum(sim, bot, tx, ty, speed, dt, angleToEnemy);
+  moveWithMomentum(
+    sim,
+    bot,
+    bot.x + Math.cos(moveAngle) * 120,
+    bot.y + Math.sin(moveAngle) * 120,
+    speed,
+    dt,
+    angleToEnemy
+  );
 }
 
 function steerAwayWithWeave(sim, bot, enemy, speed, angleToEnemy, dt) {
-  // Back away from enemy while curving laterally so bot doesn't pin itself in a corner
   const away = angleToEnemy + Math.PI;
   const margin = 75;
   const nearEdge =
@@ -703,7 +872,6 @@ function steerAwayWithWeave(sim, bot, enemy, speed, angleToEnemy, dt) {
   let tx;
   let ty;
   if (nearEdge) {
-    // Curve along arena perimeter toward center-flank instead of getting cornered
     const toCenter = Math.atan2(ARENA_SIZE / 2 - bot.y, ARENA_SIZE / 2 - bot.x);
     const blend = away + normalizeAngle(toCenter - away) * 0.6 + bot.strafeDir * 0.5;
     tx = bot.x + Math.cos(blend) * 120;
@@ -730,10 +898,11 @@ function steerPatrol(sim, bot, speed, dt, aimAngle) {
   moveWithMomentum(sim, bot, target.x, target.y, speed, dt, aimAngle);
 }
 
-function findNearestPickup(sim, bot) {
+function findNearestPickupByKinds(sim, bot, kinds) {
   let best = null;
   let bestD = Infinity;
   for (const pk of sim.pickups || []) {
+    if (kinds && !kinds.includes(pk.kind)) continue;
     const d = Math.hypot(pk.x - bot.x, pk.y - bot.y);
     if (d < bestD) {
       bestD = d;
@@ -741,6 +910,28 @@ function findNearestPickup(sim, bot) {
     }
   }
   return best;
+}
+
+function findNearestEnergyPad(sim, bot) {
+  let best = null;
+  let bestD = Infinity;
+  for (const t of sim.terrains || []) {
+    if (t.kind !== 'energy') continue;
+    const cx = t.shape === 'rect' ? t.x + t.w / 2 : t.x;
+    const cy = t.shape === 'rect' ? t.y + t.h / 2 : t.y;
+    const d = Math.hypot(cx - bot.x, cy - bot.y);
+    if (d < bestD) {
+      bestD = d;
+      best = { x: cx, y: cy };
+    }
+  }
+  return best;
+}
+
+function pickCloser(bot, a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  return Math.hypot(a.x - bot.x, a.y - bot.y) <= Math.hypot(b.x - bot.x, b.y - bot.y) ? a : b;
 }
 
 function findNearestDanger(sim, bot) {
@@ -772,10 +963,10 @@ function findNearestDanger(sim, bot) {
 }
 
 function findCoverSpot(sim, bot, enemy) {
-  if (!sim.obstacles.length) return null;
   let best = null;
   let bestDist = Infinity;
-  for (const obs of sim.obstacles) {
+  for (const obs of sim.obstacles || []) {
+    if (obs.destroyed) continue;
     const cx = obs.r !== undefined ? obs.x : obs.x + obs.w / 2;
     const cy = obs.r !== undefined ? obs.y : obs.y + obs.h / 2;
     const offset = (obs.r !== undefined ? obs.r : Math.max(obs.w, obs.h) / 2) + bot.radius + 16;
@@ -801,7 +992,6 @@ function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
   const desiredVx = dist > 1 ? (dx / dist) * speed : 0;
   const desiredVy = dist > 1 ? (dy / dist) * speed : 0;
 
-  // Ice lowers traction -> real sliding drift scaled by (1 - drivetrain.iceGrip)
   const onIce = Boolean(bot.terrainState?.onIce);
   const iceGrip = bot.drivetrainSpec?.iceGrip ?? 0.5;
   const accelRate = onIce ? 1.6 + iceGrip * 4.2 : 14.0;
@@ -815,7 +1005,6 @@ function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
   let nx = bot.x + bot.vx * dt;
   let ny = bot.y + bot.vy * dt;
 
-  // Bounce off arena walls & flip strafe direction if pinned
   let hitWall = false;
   if (nx < bot.radius) { nx = bot.radius; bot.vx = Math.abs(bot.vx) * 0.4; hitWall = true; }
   if (nx > ARENA_SIZE - bot.radius) { nx = ARENA_SIZE - bot.radius; bot.vx = -Math.abs(bot.vx) * 0.4; hitWall = true; }
@@ -823,8 +1012,8 @@ function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
   if (ny > ARENA_SIZE - bot.radius) { ny = ARENA_SIZE - bot.radius; bot.vy = -Math.abs(bot.vy) * 0.4; hitWall = true; }
   if (hitWall) bot.strafeDir *= -1;
 
-  // Resolve obstacle collisions
   for (const obs of sim.obstacles) {
+    if (obs.destroyed) continue;
     if (obs.r !== undefined) {
       const d = Math.hypot(nx - obs.x, ny - obs.y);
       if (d < obs.r + bot.radius) {
@@ -844,11 +1033,8 @@ function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
       const dy2 = ny + bot.radius - obs.y;
       const minDX = Math.min(dx1, dx2);
       const minDY = Math.min(dy1, dy2);
-      if (minDX < minDY) {
-        nx += dx1 < dx2 ? minDX : -minDX;
-      } else {
-        ny += dy1 < dy2 ? minDY : -minDY;
-      }
+      if (minDX < minDY) nx += dx1 < dx2 ? minDX : -minDX;
+      else ny += dy1 < dy2 ? minDY : -minDY;
     }
   }
 
@@ -861,7 +1047,13 @@ function moveWithMomentum(sim, bot, tx, ty, speed, dt, aimAngle) {
   bot.x = nx;
   bot.y = ny;
 
-  // Face enemy while aiming (or movement direction if aimAngle omitted)
+  // Moving consumes battery (hover slightly higher)
+  if (moved > 0.05) {
+    const moveDrain = (bot.drivetrain === 'hover' ? 2.2 : 1.5) * dt;
+    bot.energy = Math.max(0, bot.energy - moveDrain);
+    bot.lowBattery = bot.energy / bot.maxEnergy < 0.25;
+  }
+
   const targetFace = aimAngle !== undefined ? aimAngle : Math.atan2(dy, dx);
   const diff = normalizeAngle(targetFace - bot.angle);
   const turnSpeed = 8.5 * (bot.drivetrainSpec?.turnMult || 1);
@@ -895,8 +1087,8 @@ function performJumpDash(sim, bot, enemy, angleToEnemy) {
   let nx = Math.max(bot.radius, Math.min(ARENA_SIZE - bot.radius, bot.x + Math.cos(dashAngle) * dist));
   let ny = Math.max(bot.radius, Math.min(ARENA_SIZE - bot.radius, bot.y + Math.sin(dashAngle) * dist));
 
-  // Push out of obstacles after landing
   for (const obs of sim.obstacles) {
+    if (obs.destroyed) continue;
     if (obs.r !== undefined) {
       const d = Math.hypot(nx - obs.x, ny - obs.y);
       if (d < obs.r + bot.radius) {
@@ -926,7 +1118,6 @@ function dropMine(sim, bot) {
   bot.moduleCooldown = mod.cooldown;
   sim.mineSeq += 1;
 
-  // Drop slightly behind bot
   const mx = Math.max(24, Math.min(ARENA_SIZE - 24, bot.x - Math.cos(bot.angle) * (bot.radius + 14)));
   const my = Math.max(24, Math.min(ARENA_SIZE - 24, bot.y - Math.sin(bot.angle) * (bot.radius + 14)));
 
@@ -962,10 +1153,7 @@ function activateModule(sim, bot, enemy) {
   if (mod.id === 'emp') {
     enemy.activeModules.emp = mod.duration || 2.0;
     enemy.energy = Math.max(0, enemy.energy - 20);
-    if (enemy.shieldHp > 0) {
-      const drain = Math.min(enemy.shieldHp, 18);
-      enemy.shieldHp -= drain;
-    }
+    if (enemy.shieldHp > 0) enemy.shieldHp = Math.max(0, enemy.shieldHp - 18);
     addParticles(sim, enemy.x, enemy.y, '#b388ff', 14);
     sim.shockwaves.push({ x: bot.x, y: bot.y, r: 10, maxR: 150, color: '#b388ff', life: 0.4, maxLife: 0.4 });
     logBattle(sim, `⚡ ${bot.name} vuurt EMP Golf op ${enemy.name}!`);
@@ -982,17 +1170,36 @@ function tryAttack(sim, bot, enemy, distToEnemy, hasLos) {
 
   const effectiveRange = weapon.kind === 'melee' ? weapon.range + bot.radius + enemy.radius : weapon.range;
   if (distToEnemy > effectiveRange) return;
-  if (weapon.kind !== 'melee' && !hasLos) return;
+
+  // Finite ammo gate (sawblade has maxAmmo === null -> infinite!)
+  if (bot.maxAmmo !== null && bot.ammo <= 0) {
+    if (sim.time - bot.lastEmptyLog >= 2.0) {
+      bot.lastEmptyLog = sim.time;
+      addFloatingText(sim, bot.x, bot.y - 16, 'LEEG!', '#f0b45a');
+      logBattle(sim, `🔫 ${bot.name} heeft geen munitie meer!`);
+    }
+    return;
+  }
+
+  // Allow firing even if a destructible barricade is blocking direct LOS (so bots can shoot through barricades!)
+  const blockingDestructible = !hasLos ? findBlockingDestructible(bot.x, bot.y, enemy.x, enemy.y, sim.obstacles) : null;
+  if (weapon.kind !== 'melee' && !hasLos && !blockingDestructible) return;
 
   const angleToEnemy = Math.atan2(enemy.y - bot.y, enemy.x - bot.x);
   bot.angle = angleToEnemy;
-  bot.energy -= weapon.energyCost;
-  bot.cooldowns.weapon = weapon.cooldown;
+  bot.energy = Math.max(0, bot.energy - weapon.energyCost);
+  bot.lowBattery = bot.energy / bot.maxEnergy < 0.25;
+
+  const fireRateMult = bot.tempUpgrades?.rapid_fire > 0 ? 0.5 : 1.0;
+  bot.cooldowns.weapon = weapon.cooldown * fireRateMult;
+
+  if (bot.maxAmmo !== null) {
+    bot.ammo = Math.max(0, bot.ammo - (weapon.ammoCost ?? 1));
+  }
   bot.stats.shotsFired += 1;
 
   const dmgMult = bot.overdriveTimer > 0 ? 1.35 : 1.0;
   const dmg = weapon.damage * dmgMult;
-
   const muzzleX = bot.x + Math.cos(angleToEnemy) * (bot.radius + 8);
   const muzzleY = bot.y + Math.sin(angleToEnemy) * (bot.radius + 8);
 
@@ -1005,12 +1212,15 @@ function tryAttack(sim, bot, enemy, distToEnemy, hasLos) {
   }
 
   if (weapon.kind === 'flame') {
-    // Flamethrower cone: instant hit + burn DoT + rich fire particles
-    bot.stats.hitsLanded += 1;
-    damageBot(sim, enemy, dmg, bot.name, { attacker: bot, damageType: 'weapon' });
-    enemy.burnTimer = weapon.burnDuration || 2.5;
-    enemy.burnDps = weapon.burnDps || 8;
-    enemy.burnSource = bot.name;
+    if (blockingDestructible) {
+      damageObstacle(sim, blockingDestructible, dmg, bot);
+    } else {
+      bot.stats.hitsLanded += 1;
+      damageBot(sim, enemy, dmg, bot.name, { attacker: bot, damageType: 'weapon' });
+      enemy.burnTimer = weapon.burnDuration || 2.5;
+      enemy.burnDps = weapon.burnDps || 8;
+      enemy.burnSource = bot.name;
+    }
 
     for (let i = 0; i < 9; i++) {
       const spread = (sim.rng() - 0.5) * 0.65;
@@ -1029,26 +1239,23 @@ function tryAttack(sim, bot, enemy, distToEnemy, hasLos) {
   }
 
   if (weapon.id === 'railgun') {
-    // High-velocity rail beam + instant projectile check
-    sim.beams.push({
-      x1: muzzleX,
-      y1: muzzleY,
-      x2: enemy.x,
-      y2: enemy.y,
-      color: weapon.color,
-      life: 0.24,
-      maxLife: 0.24,
-    });
+    if (blockingDestructible) {
+      const bx = blockingDestructible.r !== undefined ? blockingDestructible.x : blockingDestructible.x + blockingDestructible.w / 2;
+      const by = blockingDestructible.r !== undefined ? blockingDestructible.y : blockingDestructible.y + blockingDestructible.h / 2;
+      sim.beams.push({ x1: muzzleX, y1: muzzleY, x2: bx, y2: by, color: weapon.color, life: 0.24, maxLife: 0.24 });
+      damageObstacle(sim, blockingDestructible, dmg, bot);
+    } else {
+      sim.beams.push({ x1: muzzleX, y1: muzzleY, x2: enemy.x, y2: enemy.y, color: weapon.color, life: 0.24, maxLife: 0.24 });
+      bot.stats.hitsLanded += 1;
+      damageBot(sim, enemy, dmg, bot.name, { attacker: bot, damageType: 'weapon' });
+      applyKnockback(sim, enemy, angleToEnemy, 12);
+      addParticles(sim, enemy.x, enemy.y, weapon.color, 10);
+    }
     sim.flashes.push({ x: muzzleX, y: muzzleY, color: weapon.color, r: 18, life: 0.14, maxLife: 0.14 });
     sim.screenShake = Math.max(sim.screenShake, 4);
-    bot.stats.hitsLanded += 1;
-    damageBot(sim, enemy, dmg, bot.name, { attacker: bot, damageType: 'weapon' });
-    applyKnockback(sim, enemy, angleToEnemy, 12);
-    addParticles(sim, enemy.x, enemy.y, weapon.color, 10);
     return;
   }
 
-  // Projectile / rocket / emp_bolt
   sim.projectiles.push({
     owner: bot.id,
     ownerName: bot.name,
@@ -1062,9 +1269,66 @@ function tryAttack(sim, bot, enemy, distToEnemy, hasLos) {
     splashRadius: weapon.splashRadius || 0,
     shieldDamageMult: weapon.shieldDamageMult || 1,
     slowDuration: weapon.slowDuration || 0,
+    bouncesLeft: weapon.kind === 'projectile' || weapon.kind === 'emp_bolt' ? 1 : 0,
     life: 2.5,
   });
   sim.flashes.push({ x: muzzleX, y: muzzleY, color: weapon.color, r: 12, life: 0.1, maxLife: 0.1 });
+}
+
+function findBlockingDestructible(ax, ay, bx, by, obstacles) {
+  for (const obs of obstacles || []) {
+    if (obs.destroyed || obs.kind !== 'destructible') continue;
+    if (!hasLineOfSight(ax, ay, bx, by, [obs])) return obs;
+  }
+  return null;
+}
+
+function damageObstacle(sim, obs, amount, attacker) {
+  if (!obs || obs.destroyed || obs.kind !== 'destructible') return;
+  obs.hp = Math.max(0, (obs.hp ?? 70) - amount);
+  const cx = obs.r !== undefined ? obs.x : obs.x + obs.w / 2;
+  const cy = obs.r !== undefined ? obs.y : obs.y + obs.h / 2;
+  addParticles(sim, cx, cy, '#f0b45a', 6);
+
+  if (obs.hp <= 0) {
+    obs.destroyed = true;
+    if (attacker?.stats) attacker.stats.barricadesBroken += 1;
+    addParticles(sim, cx, cy, '#ff8a4c', 18);
+    sim.shockwaves.push({ x: cx, y: cy, r: 6, maxR: 48, color: '#f0b45a', life: 0.35, maxLife: 0.35 });
+    sim.screenShake = Math.max(sim.screenShake, 5);
+    logBattle(sim, '🧱 Barricade vernietigd! Voorraad vrijgekomen.');
+    if (sim.enablePickups) {
+      const dropKind = sim.pickupSeq % 2 === 0 ? 'ammo_crate' : 'battery_cell';
+      spawnPickupAt(sim, dropKind, cx, cy, true);
+    }
+  }
+}
+
+function reflectProjectileOffObstacle(p, obs) {
+  let nx = 0;
+  let ny = 0;
+  if (obs.r !== undefined) {
+    const dx = p.x - obs.x;
+    const dy = p.y - obs.y;
+    const d = Math.hypot(dx, dy) || 1;
+    nx = dx / d;
+    ny = dy / d;
+    p.x = obs.x + nx * (obs.r + 3);
+    p.y = obs.y + ny * (obs.r + 3);
+  } else {
+    const left = Math.abs(p.x - obs.x);
+    const right = Math.abs(p.x - (obs.x + obs.w));
+    const top = Math.abs(p.y - obs.y);
+    const bottom = Math.abs(p.y - (obs.y + obs.h));
+    const minSide = Math.min(left, right, top, bottom);
+    if (minSide === left) { nx = -1; p.x = obs.x - 3; }
+    else if (minSide === right) { nx = 1; p.x = obs.x + obs.w + 3; }
+    else if (minSide === top) { ny = -1; p.y = obs.y - 3; }
+    else { ny = 1; p.y = obs.y + obs.h + 3; }
+  }
+  const dot = p.vx * nx + p.vy * ny;
+  p.vx -= 2 * dot * nx;
+  p.vy -= 2 * dot * ny;
 }
 
 function updateMines(sim, dt) {
@@ -1080,7 +1344,6 @@ function updateMines(sim, dt) {
       continue;
     }
 
-    // Armed mine detonates when enemy enters trigger radius
     const target = sim.bots.find((b) => b.id !== mine.owner && b.hp > 0);
     if (target && Math.hypot(target.x - mine.x, target.y - mine.y) <= mine.radius + target.radius * 0.5) {
       const ownerBot = sim.bots.find((b) => b.id === mine.owner);
@@ -1112,22 +1375,31 @@ function updateProjectiles(sim, dt) {
     p.y += p.vy * dt;
     p.life -= dt;
 
-    // Out of bounds
     if (p.life <= 0 || p.x < 0 || p.x > ARENA_SIZE || p.y < 0 || p.y > ARENA_SIZE) {
       if (p.splashRadius > 0) explodeRocket(sim, p);
       sim.projectiles.splice(i, 1);
       continue;
     }
 
-    // Obstacle collision
-    if (hitsObstacle(p.x, p.y, sim.obstacles)) {
+    const hitObs = findHitObstacle(p.x, p.y, sim.obstacles);
+    if (hitObs) {
+      const attacker = sim.bots.find((b) => b.id === p.owner);
+      if (hitObs.kind === 'reflector' && (p.bouncesLeft || 0) > 0) {
+        p.bouncesLeft -= 1;
+        reflectProjectileOffObstacle(p, hitObs);
+        if (attacker?.stats) attacker.stats.ricochets += 1;
+        addParticles(sim, p.x, p.y, '#22d3ee', 8);
+        continue;
+      }
+      if (hitObs.kind === 'destructible') {
+        damageObstacle(sim, hitObs, p.damage, attacker);
+      }
       if (p.splashRadius > 0) explodeRocket(sim, p);
       else addParticles(sim, p.x, p.y, p.color, 5);
       sim.projectiles.splice(i, 1);
       continue;
     }
 
-    // Enemy hit
     const target = sim.bots.find((b) => b.id !== p.owner);
     if (target && Math.hypot(p.x - target.x, p.y - target.y) <= target.radius + 5) {
       const attacker = sim.bots.find((b) => b.id === p.owner);
@@ -1168,6 +1440,15 @@ function explodeRocket(sim, p) {
       applyKnockback(sim, bot, pushAngle, 18 * falloff);
     }
   }
+  for (const obs of sim.obstacles || []) {
+    if (obs.destroyed || obs.kind !== 'destructible') continue;
+    const cx = obs.r !== undefined ? obs.x : obs.x + obs.w / 2;
+    const cy = obs.r !== undefined ? obs.y : obs.y + obs.h / 2;
+    const rad = obs.r !== undefined ? obs.r : Math.max(obs.w, obs.h) / 2;
+    if (Math.hypot(cx - p.x, cy - p.y) <= p.splashRadius + rad) {
+      damageObstacle(sim, obs, p.damage * 0.8, attacker);
+    }
+  }
   addParticles(sim, p.x, p.y, '#ff7a33', 18);
   sim.shockwaves.push({
     x: p.x,
@@ -1181,15 +1462,16 @@ function explodeRocket(sim, p) {
   sim.screenShake = Math.max(sim.screenShake, 6);
 }
 
-function hitsObstacle(x, y, obstacles) {
-  for (const obs of obstacles) {
+function findHitObstacle(x, y, obstacles) {
+  for (const obs of obstacles || []) {
+    if (obs.destroyed) continue;
     if (obs.r !== undefined) {
-      if (Math.hypot(x - obs.x, y - obs.y) <= obs.r) return true;
+      if (Math.hypot(x - obs.x, y - obs.y) <= obs.r) return obs;
     } else if (x >= obs.x && x <= obs.x + obs.w && y >= obs.y && y <= obs.y + obs.h) {
-      return true;
+      return obs;
     }
   }
-  return false;
+  return null;
 }
 
 function updateBeams(sim, dt) {
@@ -1248,7 +1530,6 @@ function damageBot(sim, bot, rawAmount, sourceName, opts = {}) {
     damageType = 'weapon',
   } = opts;
 
-  // Phase Cloak dodge chance (only on direct non-hazard/non-DoT hits)
   if (!isHazard && !isDot && bot.shieldSpec?.dodgeChance && sim.rng() < bot.shieldSpec.dodgeChance) {
     addFloatingText(sim, bot.x, bot.y - 12, 'ONTWEKEN', '#a7e0ff');
     return;
@@ -1257,7 +1538,11 @@ function damageBot(sim, bot, rawAmount, sourceName, opts = {}) {
   let amount = rawAmount;
   bot.lastDamageTime = sim.time;
 
-  // Active Shield utility module absorbs 90%
+  // Heavy Armor temp upgrade: 40% damage reduction + 10 bonus armor
+  if (bot.tempUpgrades?.heavy_armor > 0 && !isHazard) {
+    amount *= 0.6;
+  }
+
   if (bot.activeModules.shield) {
     const blocked = amount * 0.9;
     bot.stats.shieldAbsorbed += blocked;
@@ -1265,7 +1550,6 @@ function damageBot(sim, bot, rawAmount, sourceName, opts = {}) {
     if (!isDot) addFloatingText(sim, bot.x, bot.y - 5, 'Geblokkeerd', '#a7e0ff');
   }
 
-  // Persistent Shield layer absorbs non-lava hits first
   let absorbedByShield = 0;
   if (!bypassShield && bot.shieldHp > 0 && amount > 0) {
     const shieldHit = amount * shieldDamageMult;
@@ -1285,24 +1569,17 @@ function damageBot(sim, bot, rawAmount, sourceName, opts = {}) {
     }
   }
 
-  // Remaining damage hits armor & HP
   let hpDamage = 0;
   if (amount > 0) {
-    if (isDot || bypassArmor) {
-      hpDamage = amount;
-    } else if (isHazard) {
-      hpDamage = Math.max(0.05, amount);
-    } else {
-      hpDamage = Math.max(0.5, amount - bot.armor);
-    }
+    const bonusArmor = bot.tempUpgrades?.heavy_armor > 0 ? 10 : 0;
+    if (isDot || bypassArmor) hpDamage = amount;
+    else if (isHazard) hpDamage = Math.max(0.05, amount);
+    else hpDamage = Math.max(0.5, amount - (bot.armor + bonusArmor));
     bot.hp = Math.max(0, bot.hp - hpDamage);
   }
 
-  if (isHazard) {
-    bot.stats.hazardDamageTaken += hpDamage;
-  }
+  if (isHazard) bot.stats.hazardDamageTaken += hpDamage;
 
-  // Reactive Armor reflects melee damage
   if (isMelee && bot.shieldSpec?.meleeReflect && attacker && attacker.id !== bot.id && attacker.hp > 0) {
     const reflect = bot.shieldSpec.meleeReflect;
     attacker.hp = Math.max(0, attacker.hp - reflect);
@@ -1316,11 +1593,15 @@ function damageBot(sim, bot, rawAmount, sourceName, opts = {}) {
     effAttacker.stats.damageDealt += totalDealt;
     if (damageType === 'mine') effAttacker.stats.mineDamage += totalDealt;
     else effAttacker.stats.weaponDamage += totalDealt;
+
+    // Vampiric temp upgrade: heal attacker for 40% of weapon damage dealt
+    if (damageType === 'weapon' && effAttacker.tempUpgrades?.vampiric > 0 && totalDealt > 0) {
+      healBot(sim, effAttacker, totalDealt * 0.4, { silent: true });
+    }
   }
 
   if (!isDot) bot.hitFlash = 0.14;
 
-  // KO explosion
   if (bot.hp === 0 && !bot._exploded) {
     bot._exploded = true;
     addParticles(sim, bot.x, bot.y, '#ff7a33', 28);
@@ -1362,20 +1643,14 @@ function checkWinCondition(sim) {
   const botA = sim.bots[0];
   const botB = sim.bots[1];
 
-  if (botA.hp <= 0 && botB.hp <= 0) {
-    sim.winner = 'draw';
-  } else if (botA.hp <= 0) {
-    sim.winner = 'B';
-  } else if (botB.hp <= 0) {
-    sim.winner = 'A';
-  } else if (sim.time >= sim.maxTime) {
+  if (botA.hp <= 0 && botB.hp <= 0) sim.winner = 'draw';
+  else if (botA.hp <= 0) sim.winner = 'B';
+  else if (botB.hp <= 0) sim.winner = 'A';
+  else if (sim.time >= sim.maxTime) {
     const hpPercentA = botA.hp / botA.maxHp;
     const hpPercentB = botB.hp / botB.maxHp;
-    if (Math.abs(hpPercentA - hpPercentB) < 0.01) {
-      sim.winner = 'draw';
-    } else {
-      sim.winner = hpPercentA > hpPercentB ? 'A' : 'B';
-    }
+    if (Math.abs(hpPercentA - hpPercentB) < 0.01) sim.winner = 'draw';
+    else sim.winner = hpPercentA > hpPercentB ? 'A' : 'B';
   }
 }
 
@@ -1403,7 +1678,6 @@ function logBattle(sim, message) {
 
 /**
  * Produce a structured Dutch post-match tactical breakdown & actionable tips.
- * @param {object} sim
  */
 export function analyzeBattle(sim) {
   const [botA, botB] = sim.bots;
@@ -1412,36 +1686,37 @@ export function analyzeBattle(sim) {
   function summarize(bot, enemy) {
     const st = bot.stats;
     const accuracy = st.shotsFired > 0 ? Math.round((st.hitsLanded / st.shotsFired) * 100) : 0;
+    const batteryPct = bot.maxEnergy > 0 ? Math.round((bot.energy / bot.maxEnergy) * 100) : 0;
     const topRuleEntry = Object.entries(st.ruleCounts || {}).sort((a, b) => b[1] - a[1])[0];
     const tips = [];
 
+    if (bot.maxAmmo !== null && bot.ammo <= 0) {
+      tips.push('Munitie raakte op! Voeg "Munitie op -> Zoek munitie" of "Nood-ram" toe aan je programma, of kies het Zaagblad.');
+    }
+    if (batteryPct < 20) {
+      tips.push('Batterij liep bijna leeg: installeer Diagnostiek-Chip + "Batterij laag -> Zoek batterij" of investeer in Energie-upgrades.');
+    }
     if (st.hazardDamageTaken > 18) {
-      tips.push('Veel lava-schade opgelopen: installeer Lidar + regel "In gevaar -> Ontsnap gevaar" of kies Hover-Thrusters.');
+      tips.push('Veel lava-schade opgelopen: gebruik Lidar + "In gevaar -> Ontsnap gevaar" of Hover-Thrusters.');
     }
     if (sim.arenaId === 'swamp' && (bot.drivetrainSpec?.mudResist || 0) < 0.5) {
-      tips.push('Modder remde deze bot af: schakel naar Rupsbanden of Hover-Thrusters voor volledige grip.');
-    }
-    if (sim.arenaId === 'ice' && (bot.drivetrainSpec?.iceGrip || 0) < 0.6) {
-      tips.push('Gladde ijsvloer zorgde voor drift: Rupsbanden of Hover houden strakkere bochten.');
-    }
-    if (st.shotsFired >= 6 && accuracy < 45) {
-      tips.push(`Lage trefkans (${accuracy}%): combineer Radar-Scanner voor +15% bereik of gebruik een sneller wapen.`);
+      tips.push('Modder remde deze bot af: schakel naar Rupsbanden of Hover-Thrusters.');
     }
     if (enemy.stats.shieldAbsorbed > 45 && bot.weapon.id !== 'emp_cannon') {
-      tips.push(`${enemy.name} blokkeerde ${Math.round(enemy.stats.shieldAbsorbed)} schade met schilden: het EMP-Kanon sloopt schilden 2,5x sneller!`);
+      tips.push(`${enemy.name} blokkeerde ${Math.round(enemy.stats.shieldAbsorbed)} schade met schilden: EMP-Kanon breekt schilden 2,5x sneller!`);
     }
-    if (st.pickupsGrabbed === 0 && sim.enablePickups && sim.time > 10) {
-      tips.push('Geen power-ups opgepakt: voeg Diagnostiek-Chip + "Pakje in buurt -> Pak op" toe voor gratis HP & Overdrive.');
+    if (st.cratesGrabbed === 0 && st.upgradesGrabbed === 0 && sim.enablePickups && sim.time > 10) {
+      tips.push('Geen voorraadkisten of upgrades gepakt: probeer de preset "Voorraad-Jager" om munitie & tijdelijke upgrades te kapen.');
     }
     if (tips.length < 2) {
       tips.push(
         bot.hp > 0
-          ? `Sterk rondgereden (${Math.round(st.distanceTraveled)} px) en ${Math.round(st.damageDealt)} schade uitgedeeld!`
-          : `Probeer een extra schild of pas je ALS->DAN prioriteiten aan tegen ${enemy.name}.`
+          ? `Sterk gereden (${Math.round(st.distanceTraveled)} px) en ${Math.round(st.damageDealt)} schade uitgedeeld!`
+          : `Benut obstakels met "Dekking & Piek" of pas je budget-verdeling aan tegen ${enemy.name}.`
       );
     }
     if (tips.length < 2) {
-      tips.push('Experimenteer met Spring-Poten (Dodge Dash) of Mijnenlegger om de arena beter te controleren.');
+      tips.push('Gebruik verwoestbare barricades voor extra voorraad of schiet via Reflector-pilaren!');
     }
 
     return {
@@ -1451,6 +1726,9 @@ export function analyzeBattle(sim) {
       maxHp: bot.maxHp,
       shieldLeft: Math.round(bot.shieldHp),
       maxShieldHp: bot.maxShieldHp,
+      ammoLeft: bot.ammo,
+      maxAmmo: bot.maxAmmo,
+      batteryPct,
       damageDealt: Math.round(st.damageDealt),
       weaponDamage: Math.round(st.weaponDamage),
       mineDamage: Math.round(st.mineDamage),
@@ -1460,6 +1738,10 @@ export function analyzeBattle(sim) {
       hitsLanded: st.hitsLanded,
       accuracy,
       pickupsGrabbed: st.pickupsGrabbed,
+      cratesGrabbed: st.cratesGrabbed,
+      upgradesGrabbed: st.upgradesGrabbed,
+      barricadesBroken: st.barricadesBroken,
+      ricochets: st.ricochets,
       distanceTraveled: Math.round(st.distanceTraveled),
       topRule: topRuleEntry ? topRuleEntry[0] : 'always->attack',
       tips: tips.slice(0, 3),
