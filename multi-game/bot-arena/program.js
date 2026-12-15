@@ -224,13 +224,15 @@ export function getUnlockedActions(botConfig) {
     'use_module', 'evade_hazard', 'roam_attack', 'patrol', 'grab_pickup'
   ]);
   
-  // Check drivetrain for dodge_dash
-  if (botConfig.drivetrain === 'jumpjets') {
+  // Check drivetrain for dodge_dash (supports both config string and runtime bot object)
+  const driveId = typeof botConfig.drivetrain === 'string' ? botConfig.drivetrain : botConfig.drivetrain?.id;
+  if (driveId === 'jumpjets') {
     unlocked.add('dodge_dash');
   }
   
-  // Check module for drop_mine
-  if (botConfig.module === 'mine') {
+  // Check module for drop_mine (supports both config string and runtime bot object)
+  const modId = typeof botConfig.module === 'string' ? botConfig.module : botConfig.module?.id;
+  if (modId === 'mine') {
     unlocked.add('drop_mine');
   }
   
