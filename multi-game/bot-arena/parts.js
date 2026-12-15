@@ -1,5 +1,14 @@
 // multi-game/bot-arena/parts.js — Chassis, weapons, modules, sensors, drivetrains, shields catalog
 
+export const BASE_BOT_BUDGET = 100;
+export const UPGRADE_POINT_COST = 5;
+
+export const BUDGET_TIERS = [
+  { id: 'light', label: 'Licht (85 Cr)', budget: 85 },
+  { id: 'standard', label: 'Standaard (100 Cr)', budget: 100 },
+  { id: 'heavy', label: 'Zwaar (125 Cr)', budget: 125 },
+];
+
 export const CHASSIS = [
   {
     id: 'scout',
@@ -14,6 +23,7 @@ export const CHASSIS = [
     energyMax: 100,
     energyRegen: 12,
     defaultColor: '#3d9a7a',
+    cost: 18,
   },
   {
     id: 'tank',
@@ -28,6 +38,7 @@ export const CHASSIS = [
     energyMax: 80,
     energyRegen: 8,
     defaultColor: '#f0b45a',
+    cost: 30,
   },
   {
     id: 'sniper',
@@ -42,6 +53,7 @@ export const CHASSIS = [
     energyMax: 110,
     energyRegen: 14,
     defaultColor: '#6eb5ff',
+    cost: 22,
   },
   {
     id: 'striker',
@@ -56,6 +68,7 @@ export const CHASSIS = [
     energyMax: 95,
     energyRegen: 10,
     defaultColor: '#d46a6a',
+    cost: 24,
   },
 ];
 
@@ -76,6 +89,9 @@ export const WEAPONS = [
     splashRadius: 0,
     kind: 'projectile',
     color: '#3d9a7a',
+    cost: 14,
+    maxAmmo: 18,
+    ammoCost: 1,
   },
   {
     id: 'railgun',
@@ -89,6 +105,9 @@ export const WEAPONS = [
     splashRadius: 0,
     kind: 'projectile',
     color: '#6eb5ff',
+    cost: 22,
+    maxAmmo: 7,
+    ammoCost: 1,
   },
   {
     id: 'sawblade',
@@ -102,6 +121,9 @@ export const WEAPONS = [
     splashRadius: 0,
     kind: 'melee',
     color: '#f0b45a',
+    cost: 10,
+    maxAmmo: null,
+    ammoCost: 0,
   },
   {
     id: 'rocket',
@@ -115,6 +137,9 @@ export const WEAPONS = [
     splashRadius: 60,
     kind: 'rocket',
     color: '#d46a6a',
+    cost: 24,
+    maxAmmo: 6,
+    ammoCost: 1,
   },
   {
     id: 'flamethrower',
@@ -130,6 +155,9 @@ export const WEAPONS = [
     burnDuration: 2.5,
     kind: 'flame',
     color: '#ff7b29',
+    cost: 16,
+    maxAmmo: 24,
+    ammoCost: 1,
   },
   {
     id: 'emp_cannon',
@@ -145,6 +173,9 @@ export const WEAPONS = [
     slowDuration: 1.4,
     kind: 'emp_bolt',
     color: '#b388ff',
+    cost: 18,
+    maxAmmo: 10,
+    ammoCost: 1,
   },
 ];
 
@@ -161,6 +192,7 @@ export const MODULES = [
     duration: 2.5,
     energyCost: 30,
     power: 1.0,
+    cost: 14,
   },
   {
     id: 'turbo',
@@ -170,6 +202,7 @@ export const MODULES = [
     duration: 3.0,
     energyCost: 25,
     power: 1.8,
+    cost: 10,
   },
   {
     id: 'repair',
@@ -179,6 +212,7 @@ export const MODULES = [
     duration: 4.0,
     energyCost: 35,
     power: 8,
+    cost: 12,
   },
   {
     id: 'emp',
@@ -188,6 +222,7 @@ export const MODULES = [
     duration: 2.0,
     energyCost: 40,
     power: 0.5,
+    cost: 16,
   },
   {
     id: 'mine',
@@ -198,6 +233,7 @@ export const MODULES = [
     damage: 38,
     radius: 48,
     kind: 'mine',
+    cost: 14,
   },
 ];
 
@@ -214,6 +250,7 @@ export const SENSORS = [
     description: 'Detecteert vijanden op lange afstand.',
     rangeBonus: 0.15,
     unlocks: ['enemy_close', 'enemy_far', 'enemy_low_hp'],
+    cost: 8,
   },
   {
     id: 'lidar',
@@ -221,6 +258,7 @@ export const SENSORS = [
     description: 'Detecteert terrein, muren en dekkingspunten.',
     rangeBonus: 0,
     unlocks: ['in_hazard', 'terrain_slow', 'near_wall', 'cover_available'],
+    cost: 8,
   },
   {
     id: 'threat',
@@ -228,6 +266,7 @@ export const SENSORS = [
     description: 'Detecteert projectielen en actieve schilden.',
     rangeBonus: 0,
     unlocks: ['incoming_fire', 'enemy_shield_up'],
+    cost: 10,
   },
   {
     id: 'diag',
@@ -235,6 +274,7 @@ export const SENSORS = [
     description: 'Scan eigen HP, schild en power-ups.',
     rangeBonus: 0,
     unlocks: ['self_low_hp', 'shield_broken', 'pickup_nearby'],
+    cost: 10,
   },
 ];
 
@@ -253,6 +293,7 @@ export const DRIVETRAINS = [
     mudResist: 0.15,
     lavaResist: 0,
     canDash: false,
+    cost: 8,
   },
   {
     id: 'treads',
@@ -265,6 +306,7 @@ export const DRIVETRAINS = [
     lavaResist: 0.1,
     armorBonus: 2,
     canDash: false,
+    cost: 14,
   },
   {
     id: 'hover',
@@ -277,6 +319,7 @@ export const DRIVETRAINS = [
     lavaResist: 0.65,
     armorBonus: -1,
     canDash: false,
+    cost: 18,
   },
   {
     id: 'jumpjets',
@@ -290,6 +333,7 @@ export const DRIVETRAINS = [
     canDash: true,
     dashCooldown: 4.5,
     dashDistance: 115,
+    cost: 16,
   },
 ];
 
@@ -305,6 +349,7 @@ export const SHIELDS = [
     shieldMax: 55,
     shieldRegen: 9,
     regenDelay: 3.0,
+    cost: 18,
   },
   {
     id: 'reactive_armor',
@@ -313,6 +358,7 @@ export const SHIELDS = [
     shieldMax: 25,
     armorBonus: 4,
     meleeReflect: 8,
+    cost: 14,
   },
   {
     id: 'phase_cloak',
@@ -321,6 +367,7 @@ export const SHIELDS = [
     shieldMax: 35,
     dodgeChance: 0.22,
     speedBonus: 0.08,
+    cost: 16,
   },
   {
     id: 'nano_hull',
@@ -328,6 +375,7 @@ export const SHIELDS = [
     description: 'Zelfherstellend pantser met kleine schild.',
     shieldMax: 20,
     hpRegen: 4.5,
+    cost: 10,
   },
 ];
 
@@ -441,4 +489,191 @@ export function computeBotStats(config) {
     defense: Math.round(defenseVal),
     raw: { chassis, weapon, drivetrain, shield, upgrades: upg },
   };
+}
+
+/**
+ * Calculate total credits cost for a bot configuration.
+ * @param {object} botConfig - Bot configuration with hardware and upgrades
+ * @returns {{ total: number, breakdown: object }} Cost summary
+ */
+export function calculateBotCost(botConfig) {
+  const chassis = getChassis(botConfig.chassis);
+  const weapon = getWeapon(botConfig.weapon);
+  const drivetrain = getDrivetrain(botConfig.drivetrain);
+  const shield = getShield(botConfig.shield);
+  const module = getModule(botConfig.module);
+
+  if (!chassis || !weapon || !drivetrain || !shield || !module) {
+    return { total: 0, breakdown: { chassis: 0, drivetrain: 0, weapon: 0, shield: 0, module: 0, sensors: 0, upgrades: 0 } };
+  }
+
+  const chassisCost = chassis.cost || 0;
+  const drivetrainCost = drivetrain.cost || 0;
+  const weaponCost = weapon.cost || 0;
+  const shieldCost = shield.cost || 0;
+  const moduleCost = module.cost || 0;
+
+  let sensorsCost = 0;
+  if (Array.isArray(botConfig.sensors)) {
+    for (const sensorId of botConfig.sensors) {
+      const sensor = getSensor(sensorId);
+      if (sensor && sensor.cost) sensorsCost += sensor.cost;
+    }
+  }
+
+  let upgradesCost = 0;
+  if (botConfig.upgrades) {
+    const upg = normalizeUpgrades(botConfig.upgrades);
+    const totalPoints = upg.hp + upg.speed + upg.damage + upg.energy;
+    upgradesCost = totalPoints * UPGRADE_POINT_COST;
+  }
+
+  const total = chassisCost + drivetrainCost + weaponCost + shieldCost + moduleCost + sensorsCost + upgradesCost;
+
+  return {
+    total,
+    breakdown: {
+      chassis: chassisCost,
+      drivetrain: drivetrainCost,
+      weapon: weaponCost,
+      shield: shieldCost,
+      module: moduleCost,
+      sensors: sensorsCost,
+      upgrades: upgradesCost,
+    },
+  };
+}
+
+/**
+ * Check if a bot configuration is within budget.
+ * @param {object} botConfig - Bot configuration
+ * @param {number} maxBudget - Maximum allowed budget (default BASE_BOT_BUDGET)
+ * @returns {{ ok: boolean, total: number, maxBudget: number, remaining: number, overBy: number }}
+ */
+export function isWithinBudget(botConfig, maxBudget = BASE_BOT_BUDGET) {
+  const { total } = calculateBotCost(botConfig);
+  const ok = total <= maxBudget;
+  return {
+    ok,
+    total,
+    maxBudget,
+    remaining: Math.max(0, maxBudget - total),
+    overBy: Math.max(0, total - maxBudget),
+  };
+}
+
+/**
+ * Automatically trim bot configuration to fit within budget.
+ * Strategy: remove expensive sensors first, then downgrade weapon/drivetrain if needed.
+ * @param {object} botConfig - Bot configuration
+ * @param {number} maxBudget - Maximum allowed budget (default BASE_BOT_BUDGET)
+ * @returns {object} New valid bot config cloned and trimmed until within budget
+ */
+export function autoFitBudget(botConfig, maxBudget = BASE_BOT_BUDGET) {
+  const out = JSON.parse(JSON.stringify(botConfig)); // Deep clone
+
+  let safety = 0;
+  while (safety < 20) {
+    const { total } = calculateBotCost(out);
+    if (total <= maxBudget) break;
+    safety++;
+
+    // Step 1: Remove sensors one by one (most expensive first)
+    if (Array.isArray(out.sensors) && out.sensors.length > 0) {
+      let maxCost = -1;
+      let maxIdx = -1;
+      for (let i = 0; i < out.sensors.length; i++) {
+        const sensor = getSensor(out.sensors[i]);
+        if (sensor && sensor.cost > maxCost) {
+          maxCost = sensor.cost;
+          maxIdx = i;
+        }
+      }
+      if (maxIdx >= 0) {
+        out.sensors.splice(maxIdx, 1);
+        continue;
+      }
+    }
+
+    // Step 2: Downgrade weapon to cheaper alternative
+    const currentWeapon = getWeapon(out.weapon);
+    if (currentWeapon && currentWeapon.cost > 10) {
+      const sortedWeapons = [...WEAPONS].sort((a, b) => (a.cost || 0) - (b.cost || 0));
+      for (const w of sortedWeapons) {
+        if ((w.cost || 0) < currentWeapon.cost) {
+          out.weapon = w.id;
+          break;
+        }
+      }
+      continue;
+    }
+
+    // Step 3: Downgrade drivetrain to cheaper alternative
+    const currentDrivetrain = getDrivetrain(out.drivetrain);
+    if (currentDrivetrain && currentDrivetrain.cost > 8) {
+      const sortedDrivetrains = [...DRIVETRAINS].sort((a, b) => (a.cost || 0) - (b.cost || 0));
+      for (const d of sortedDrivetrains) {
+        if ((d.cost || 0) < currentDrivetrain.cost) {
+          out.drivetrain = d.id;
+          break;
+        }
+      }
+      continue;
+    }
+
+    // Step 4: Reduce upgrades (remove most expensive category first)
+    if (out.upgrades) {
+      const upg = normalizeUpgrades(out.upgrades);
+      const keys = ['hp', 'speed', 'damage', 'energy'];
+      let maxVal = -1;
+      let maxKey = null;
+      for (const k of keys) {
+        if (upg[k] > maxVal) {
+          maxVal = upg[k];
+          maxKey = k;
+        }
+      }
+      if (maxKey && maxVal > 0) {
+        out.upgrades[maxKey] = Math.max(0, out.upgrades[maxKey] - 1);
+        continue;
+      }
+    }
+
+    // Step 5: Downgrade shield to cheaper alternative
+    const currentShield = getShield(out.shield);
+    if (currentShield && currentShield.cost > 10) {
+      const sortedShields = [...SHIELDS].sort((a, b) => (a.cost || 0) - (b.cost || 0));
+      for (const s of sortedShields) {
+        if ((s.cost || 0) < currentShield.cost) {
+          out.shield = s.id;
+          break;
+        }
+      }
+      continue;
+    }
+
+    // Step 6: Downgrade module to cheaper alternative
+    const currentModule = getModule(out.module);
+    if (currentModule && currentModule.cost > 10) {
+      const sortedModules = [...MODULES].sort((a, b) => (a.cost || 0) - (b.cost || 0));
+      for (const m of sortedModules) {
+        if ((m.cost || 0) < currentModule.cost) {
+          out.module = m.id;
+          break;
+        }
+      }
+      continue;
+    }
+
+    // Step 7: Downgrade chassis to cheapest available
+    const currentChassis = getChassis(out.chassis);
+    if (currentChassis && currentChassis.cost > 18) {
+      out.chassis = 'scout'; // Cheapest chassis
+      continue;
+    }
+
+    break; // No more trimming possible
+  }
+
+  return out;
 }

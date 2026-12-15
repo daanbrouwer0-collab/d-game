@@ -408,6 +408,27 @@ export function getMaxUpgradePointsForCampaign(progress) {
 }
 
 /**
+ * Calculate the budget (in Credits) available for a campaign bot,
+ * based on the highest tier boss defeated.
+ * @param {object} progress - Campaign progress object with defeatedIds array
+ * @returns {number} Budget in Credits (100–120)
+ */
+export function getBudgetForCampaign(progress) {
+  const defeated = Array.isArray(progress?.defeatedIds) ? progress.defeatedIds.length : 0;
+  
+  // Tier bonuses based on total defeats:
+  // 0-2 defeats: base (100 Cr)
+  // 3-5 defeats: zilver tier (+5 Cr = 105)
+  // 6-8 defeats: goud tier (+12 Cr = 112)
+  // 9+ defeats: kampioen tier (+20 Cr = 120)
+  
+  if (defeated >= 9) return 120; // kampioen tier
+  if (defeated >= 6) return 112; // goud tier
+  if (defeated >= 3) return 105; // zilver tier
+  return 100; // brons / base
+}
+
+/**
  * Reset all campaign progress and clear storage.
  * @param {{ removeItem?: Function }} [storage]
  * @returns {object} Fresh default progress.
