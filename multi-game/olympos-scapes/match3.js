@@ -1150,6 +1150,7 @@ function refillBoard(state) {
  * Check if any relic has reached the bottom-most non-blocked row in its column and collect it.
  */
 function checkRelicCollection(state) {
+  let collected = false;
   for (let c = 0; c < state.cols; c++) {
     // Find the bottom-most non-blocked row.
     let bottomRow = -1;
@@ -1167,7 +1168,12 @@ function checkRelicCollection(state) {
       cell.relic = false;
       state.events.push({ type: 'relic_collected', row: bottomRow, col: c });
       updateGoal(state, 'relic');
+      collected = true;
     }
+  }
+  if (collected) {
+    applyGravity(state);
+    refillBoard(state);
   }
 }
 

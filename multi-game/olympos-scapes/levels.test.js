@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { LEVELS, getLevel, getLevelsByChapter } from './levels.js';
-import { createBoard, findValidMoves, findHint } from './match3.js';
+import { createBoard, findValidMoves, findHint, applySwap } from './match3.js';
 
 // ---------- Level structure tests ----------
 
@@ -216,4 +216,52 @@ test('gem types increase across chapters', () => {
   const avgCh3 = ch3GemCounts.reduce((a, b) => a + b, 0) / ch3GemCounts.length;
 
   assert.ok(avgCh1 <= avgCh3, 'Chapter 3 should have at least as many gem types on average');
+});
+
+// ---------- Shaped board, variety & full 20-level playtest ----------
+
+test('every level has a distinct non-square Greek board shape (no consecutive duplicates)', () => {
+  let prevMask = null;
+  for (const level of LEVELS) {
+    const mask = level.layout.map(row => [...row].map(ch => (ch === '#' ? '#' : '.')).join('')).join('|');
+    assert.ok(mask.includes('#'), `Level ${level.id} should have a non-square shaped cutout (#)`);
+    assert.notEqual(mask, prevMask, `Level ${level.id} must have a distinct shape from Level ${level.id - 1}`);
+    const playableCells = [...mask].filter(ch => ch === '.').length;
+    assert.ok(playableCells >= 36, `Level ${level.id} has too few playable cells (${playableCells})`);
+    prevMask = mask;
+  }
+});
+
+test('Level 1, 3, and 4 include Griekse Vazen (apollo)', () => {
+  assert.ok(getLevel(1).gemTypes.includes('apollo'), 'Level 1 should include apollo (Griekse Vaas)');
+  assert.ok(getLevel(3).gemTypes.includes('apollo'), 'Level 3 should include apollo (Griekse Vaas)');
+  assert.ok(getLevel(4).gemTypes.includes('apollo'), 'Level 4 should include apollo (Griekse Vaas)');
+});
+
+test('all 20 levels play smoothly with zero deadlocks, zero blank cells, and realistic pacing', () => {
+  for (const level of LEVELS) {
+    const state = createBoard(level, { seed: 100 + level.id });
+    let movesPlayed = 0;
+    while (state.status === 'playing' && movesPlayed < level.moves) {
+      const hint = findHint(state);
+      assert.ok(hint, `Level ${level.id} deadlocked after ${movesPlayed} moves`);
+      const res = applySwap(state, hint.r1, hint.c1, hint.r2, hint.c2);
+      assert.equal(res.ok, true, `Level ${level.id} hint swap failed: ${res.reason}`);
+      movesPlayed++;
+
+      // Ensure zero blank cells ever remain on any active tile
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const cell = state.grid[r][c];
+          if (!cell.blocked && cell.crateHp === 0 && !cell.relic) {
+            assert.ok(cell.gem || cell.powerup, `Level ${level.id} left blank cell (${r},${c}) on move ${movesPlayed}`);
+          }
+        }
+      }
+    }
+
+    if (level.id === 1 || level.id === 4) {
+      assert.ok(movesPlayed >= 3, `Level ${level.id} finished too fast (${movesPlayed} moves)`);
+    }
+  }
 });
