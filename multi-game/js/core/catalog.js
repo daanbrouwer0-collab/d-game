@@ -1,6 +1,17 @@
 /**
- * Game catalog — no Single/Multi modes.
+ * Game catalog — Single device & P2P metadata.
  * @typedef {import('../bridge/embedded-contract.js').EmbeddedManifest} EmbeddedManifest
+ * @typedef {{
+ *   players: number,
+ *   label: string,
+ *   mode?: string,
+ * }} PlayerOption
+ *
+ * @typedef {{
+ *   supported: boolean,
+ *   playerOptions: PlayerOption[],
+ * }} SingleDeviceConfig
+ *
  * @typedef {{
  *   id: string,
  *   title: string,
@@ -11,6 +22,7 @@
  *   blurb: string,
  *   tags?: string[],
  *   embedded?: EmbeddedManifest,
+ *   singleDevice?: SingleDeviceConfig,
  * }} GameEntry
  */
 
@@ -30,6 +42,15 @@ export const GAMES = [
       syncProfile: "snapshot",
       roomReady: true,
     },
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 2, label: "2 spelers" },
+        { players: 3, label: "3 spelers" },
+        { players: 4, label: "4 spelers" },
+        { players: 5, label: "5 spelers" }
+      ]
+    }
   },
   {
     id: "neon-racer",
@@ -40,6 +61,12 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: "Synthwave 3D racer — scheur over neonbanen en zet toptijden neer.",
     tags: ["arcade", "solo", "3d"],
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler" }
+      ]
+    }
   },
   {
     id: "bot-arena",
@@ -50,6 +77,12 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: 'Bouw je droomrobot binnen het bouwbudget, uitgerust met zichtkegels & radar om vijanden te vinden achter obstakels! Koop achteruit- en zijwaartse-upgrades voor realistische besturing. Beheer munitie & batterij, verken 6 terrein-arena\'s vol obstakels en versla 10 bazen in het kampioenschap!',
     tags: ["arena", "solo", "tactisch"],
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler" }
+      ]
+    }
   },
   {
     id: "olympos-scapes",
@@ -60,6 +93,12 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: "Los op in Match-3 puzzels met goddelijke power-ups! Herover 20 levels vol mythologische obstakels en herbouw het Griekse heiligdom samen met Daedalus & Athena.",
     tags: ["puzzel", "match-3", "solo"],
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler" }
+      ]
+    }
   },
   {
     id: "tower-defense",
@@ -70,6 +109,12 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: "Hex tower defense — verdedig je kasteel met torens en upgrades.",
     tags: ["defense", "solo", "tactisch"],
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler" }
+      ]
+    }
   },
   {
     id: "ganzenbord",
@@ -85,6 +130,16 @@ export const GAMES = [
       syncProfile: "event-log",
       roomReady: true,
     },
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 2, label: "2 spelers" },
+        { players: 3, label: "3 spelers" },
+        { players: 4, label: "4 spelers" },
+        { players: 5, label: "5 spelers" },
+        { players: 6, label: "6 spelers" }
+      ]
+    }
   },
   {
     id: "tic-tac-toe",
@@ -100,6 +155,12 @@ export const GAMES = [
       syncProfile: "event-log",
       roomReady: true,
     },
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 2, label: "2 spelers" }
+      ]
+    }
   },
   {
     id: "vier-op-een-rij",
@@ -115,6 +176,13 @@ export const GAMES = [
       syncProfile: "event-log",
       roomReady: true,
     },
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler (vs Bot)", mode: "solo-smart" },
+        { players: 2, label: "2 spelers (Hotseat)", mode: "hotseat" }
+      ]
+    }
   },
   {
     id: "kamertje-verhuren",
@@ -130,6 +198,15 @@ export const GAMES = [
       syncProfile: "event-log",
       roomReady: true,
     },
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler (vs Bot)", mode: "solo-smart" },
+        { players: 2, label: "2 spelers", mode: "hotseat" },
+        { players: 3, label: "3 spelers", mode: "hotseat" },
+        { players: 4, label: "4 spelers", mode: "hotseat" }
+      ]
+    }
   },
   {
     id: "memory-duel",
@@ -145,6 +222,15 @@ export const GAMES = [
       syncProfile: "event-log",
       roomReady: true,
     },
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler (Solo)" },
+        { players: 2, label: "2 spelers" },
+        { players: 3, label: "3 spelers" },
+        { players: 4, label: "4 spelers" }
+      ]
+    }
   },
 ];
 
@@ -183,4 +269,59 @@ export function gamesForPlayerCount(count) {
  */
 export function roomReadyGames(count) {
   return gamesForPlayerCount(count).filter((g) => g.embedded?.roomReady === true);
+}
+
+/**
+ * Spellen die op single device (lokaal) gespeeld kunnen worden.
+ * @returns {GameEntry[]}
+ */
+export function singleDeviceGames() {
+  return GAMES.filter((g) => g.singleDevice?.supported !== false);
+}
+
+/**
+ * Spellen die peer-to-peer in een room gestart kunnen worden.
+ * @returns {GameEntry[]}
+ */
+export function p2pGames() {
+  return GAMES.filter((g) => g.embedded?.roomReady === true);
+}
+
+/**
+ * Check of de speler het aantal spelers handmatig moet kiezen via een modal.
+ * @param {GameEntry} game
+ * @returns {boolean}
+ */
+export function needsPlayerPicker(game) {
+  return Array.isArray(game?.singleDevice?.playerOptions) && game.singleDevice.playerOptions.length > 1;
+}
+
+/**
+ * Bouw het navigatiepad en de parameters voor het starten van een spel.
+ * @param {GameEntry} game
+ * @param {"single" | "p2p"} tabMode
+ * @param {PlayerOption | null} [option]
+ * @returns {{ path: string, params: Record<string, string> }}
+ */
+export function buildGameLaunch(game, tabMode, option = null) {
+  if (tabMode === "p2p") {
+    return { path: "room/", params: { as: "host", game: game.id } };
+  }
+
+  // single device mode
+  const params = {};
+  if (option) {
+    params.players = String(option.players);
+    if (option.mode) params.mode = option.mode;
+    params.autostart = "1";
+  } else if (game.singleDevice?.playerOptions?.length === 1) {
+    // Optioneel: als er maar één optie is en die is niet expliciet meegegeven,
+    // dan kunnen we die standaard alsnog invullen voor een soepele launch.
+    const opt = game.singleDevice.playerOptions[0];
+    params.players = String(opt.players);
+    if (opt.mode) params.mode = opt.mode;
+    params.autostart = "1";
+  }
+
+  return { path: game.path, params };
 }
