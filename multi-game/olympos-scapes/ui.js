@@ -56,11 +56,14 @@ function getMentorName(progress) {
 }
 
 function getMentorDialogue(progress) {
-  const tasks = getAvailableTasks(progress);
-  if (tasks.length > 0) {
-    return tasks[0].dialogueBefore;
+  const wp = getSanctuaryWorldProgress(progress);
+  if (wp.builtStages === 0) {
+    return 'Sleep langs de kust en tik op een plek om je eerste fundering te bouwen!';
   }
-  return 'Het hele heiligdom straalt weer in volle glorie, meesterbouwer!';
+  if (wp.pct >= 100) {
+    return 'Het hele eiland en de haven stralen in volle glorie, meesterbouwer!';
+  }
+  return `${wp.builtStages}/${wp.totalStages} bouwstappen voltooid — tik op een plek om verder te bouwen!`;
 }
 
 function getCurrentChapterNum(progress) {
@@ -204,10 +207,29 @@ export function OlymposScapesUI({ root }) {
   let sanctuaryTotalDrag = 0;
   let sanctuaryVelocity = 0;
   let inertiaFrame = null;
+  let lastActiveRegion = null;
+
+  function syncRegionPills() {
+    const cam = sanctuaryRenderer.getCamera();
+    if (!cam.worldScale || !cam.width) return;
+    const centerWorldX = (cam.scrollX + cam.width * 0.5) / cam.worldScale;
+    let activeRegion = 'courtyard';
+    if (centerWorldX < 430) {
+      activeRegion = 'harbor';
+    } else if (centerWorldX >= 840) {
+      activeRegion = 'acropolis';
+    }
+    if (activeRegion === lastActiveRegion) return;
+    lastActiveRegion = activeRegion;
+    root.querySelectorAll('.os-region-pill').forEach(p => {
+      p.classList.toggle('is-active', p.getAttribute('data-region') === activeRegion);
+    });
+  }
 
   // ─── Sanctuary Rendering Loop ───────────────────────────────────────────
   function renderSanctuary() {
     sanctuaryRenderer.draw(progress, { previewStyle, previewTempleStyle });
+    syncRegionPills();
     animFrame = requestAnimationFrame(renderSanctuary);
   }
   renderSanctuary();
@@ -995,9 +1017,67 @@ export function OlymposScapesUI({ root }) {
     });
   }
 
+  // ─── Relocate Structure Picker ──────────────────────────────────────────
+  function showRelocateModal(sourcePlot, placement, structure) {
+    const emptyTargets = SANCTUARY_PLOTS.filter(
+      p => p.plotType === sourcePlot.plotType && p.id !== sourcePlot.id && !progress.placements?.[p.id]
+    );
+
+    const targetsHtml = emptyTargets.length === 0
+      ? '<p>Er zijn geen andere lege plekken vrij voor dit type bouwwerk.</p>'
+      : emptyTargets.map(target => `
+          <div class="os-task-card">
+            <div class="os-task-title">📍 ${target.name}</div>
+            <div class="os-task-meta">
+              <span>${target.plotType === 'water' ? '⚓ Waterplek' : '🏛️ Landplek'}</span>
+              <span>Gratis verplaatsen</span>
+            </div>
+            <button type="button" class="os-btn os-btn-primary" data-move-to-plot="${target.id}">
+              ↔️ Verplaats hierheen
+            </button>
+          </div>
+        `).join('');
+
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">↔️ Verplaats ${structure.name}</h2>
+        <div class="os-modal-body">
+          <p>Kies een nieuwe lege plek (huidige plek: <strong>${sourcePlot.name}</strong>):</p>
+          ${targetsHtml}
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Annuleren</button>
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+
+    modalOverlay.querySelectorAll('[data-move-to-plot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const destPlotId = btn.getAttribute('data-move-to-plot');
+        const destPlot = getPlot(destPlotId);
+        const result = movePlotStructure(progress, sourcePlot.id, destPlotId);
+        if (result.ok) {
+          progress = result.progress;
+          saveProgress(progress, localStorage);
+          if (destPlot) {
+            sanctuaryRenderer.scrollToRegion(destPlot.region);
+            sanctuaryRenderer.triggerPlotBurst(destPlot.id);
+          }
+          audio.playClick();
+          updateResources();
+          modalOverlay.hidden = true;
+        }
+      });
+    });
+  }
+
   // ─── Show Plot Modal (Free-Choice Building) ─────────────────────────────
   function showPlotModal(plot) {
     const placement = progress.placements?.[plot.id];
+    const hasEmptySameType = SANCTUARY_PLOTS.some(
+      p => p.plotType === plot.plotType && p.id !== plot.id && !progress.placements?.[p.id]
+    );
     
     if (!placement) {
       // Empty plot - show unplaced structures matching plot type
@@ -1058,7 +1138,7 @@ export function OlymposScapesUI({ root }) {
       });
       
     } else if (placement.stage < 3) {
-      // Partially built - show upgrade options
+      // Partially built - show upgrade options + relocate option
       const structure = getStructure(placement.structureId);
       const nextStageSpec = structure.stages[placement.stage];
       const canAfford = progress.stars >= nextStageSpec.costStars;
@@ -1105,6 +1185,7 @@ export function OlymposScapesUI({ root }) {
           </div>
           <div class="os-modal-actions">
             <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Sluiten</button>
+            ${hasEmptySameType ? '<button type="button" class="os-modal-btn os-modal-btn-secondary" data-relocate-plot>↔️ Verplaats</button>' : ''}
             <button type="button" class="os-modal-btn os-modal-btn-primary" data-upgrade-plot ${canAfford ? '' : 'disabled'}>
               ✨ Bouw Stap ${placement.stage + 1}
             </button>
@@ -1122,6 +1203,13 @@ export function OlymposScapesUI({ root }) {
           selectedStyle = btn.getAttribute('data-plot-style');
         });
       });
+
+      const relocateBtn = modalOverlay.querySelector('[data-relocate-plot]');
+      if (relocateBtn) {
+        relocateBtn.addEventListener('click', () => {
+          showRelocateModal(plot, placement, structure);
+        });
+      }
       
       // Upgrade handler
       const upgradeBtn = modalOverlay.querySelector('[data-upgrade-plot]');
@@ -1148,7 +1236,7 @@ export function OlymposScapesUI({ root }) {
         <div class="os-modal">
           <h2 class="os-modal-title">${structure.icon} ${structure.name}</h2>
           <div class="os-modal-body">
-            <p>Deze structuur is volledig voltooid! Kies een bouwstijl:</p>
+            <p>Deze structuur is volledig voltooid! Kies een bouwstijl of verplaats hem naar een andere plek:</p>
             <div class="os-style-picker">
               ${STYLES.map(s => `
                 <button type="button" class="os-style-btn${s.id === placement.styleId ? ' is-selected' : ''}" data-plot-style="${s.id}">
@@ -1160,10 +1248,18 @@ export function OlymposScapesUI({ root }) {
           </div>
           <div class="os-modal-actions">
             <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Sluiten</button>
+            ${hasEmptySameType ? '<button type="button" class="os-modal-btn os-modal-btn-secondary" data-relocate-plot>↔️ Verplaats</button>' : ''}
           </div>
         </div>
       `;
       modalOverlay.hidden = false;
+
+      const relocateBtn = modalOverlay.querySelector('[data-relocate-plot]');
+      if (relocateBtn) {
+        relocateBtn.addEventListener('click', () => {
+          showRelocateModal(plot, placement, structure);
+        });
+      }
       
       // Style switcher handlers
       modalOverlay.querySelectorAll('[data-plot-style]').forEach(btn => {
@@ -1352,62 +1448,6 @@ export function OlymposScapesUI({ root }) {
         }
       }
     });
-  });
-
-  // ─── Sanctuary Canvas Click ─────────────────────────────────────────────
-  sanctuaryCanvas.addEventListener('click', (e) => {
-    const rect = sanctuaryCanvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    const landmark = sanctuaryRenderer.hitTestLandmark(x, y);
-    if (!landmark) return;
-
-    if (landmark.id === 'temple') {
-      showTempleModal();
-      return;
-    }
-
-    const stage = progress.landmarkStage?.[landmark.id] || 0;
-    if (stage >= 2) {
-      const currentStyle = progress.landmarkStyles?.[landmark.id] || 'doric_gold';
-      modalOverlay.innerHTML = `
-        <div class="os-modal">
-          <h2 class="os-modal-title">🎨 ${landmark.name}</h2>
-          <div class="os-modal-body">
-            <p>${landmark.description}</p>
-            <div class="os-style-picker">
-              ${STYLES.map(s => `
-                <button type="button" class="os-style-btn${s.id === currentStyle ? ' is-selected' : ''}" data-restyle="${s.id}">
-                  <div class="os-style-swatch" style="background: ${s.color}"></div>
-                  <div>${s.name}</div>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="os-modal-actions">
-            <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Klaar</button>
-          </div>
-        </div>
-      `;
-      modalOverlay.hidden = false;
-      modalOverlay.querySelectorAll('[data-restyle]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const styleId = btn.getAttribute('data-restyle');
-          const res = setLandmarkStyle(progress, landmark.id, styleId);
-          if (res.ok) {
-            progress = res.progress;
-            saveProgress(progress, localStorage);
-            sanctuaryRenderer.triggerRestoreBurst(landmark.id);
-            audio.playClick();
-            modalOverlay.querySelectorAll('[data-restyle]').forEach(b => b.classList.remove('is-selected'));
-            btn.classList.add('is-selected');
-          }
-        });
-      });
-    } else {
-      showTasksModal();
-    }
   });
 
   // ─── Sanctuary Canvas Panoramic Panning with Inertia ────────────────────
