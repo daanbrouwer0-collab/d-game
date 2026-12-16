@@ -372,6 +372,267 @@ export function createSanctuaryRenderer(canvas) {
   function rx(lm) { return lm.zone.rx * width; }
   function ry(lm) { return lm.zone.ry * height; }
 
+  // ---- Temple Construction Renderer (4-Stage Grand Greek Temple) ----
+
+  function drawTempleConstruction(progress, uiState) {
+    if (!ctx) return;
+
+    const templeLm = LANDMARKS.find(l => l.id === 'temple');
+    if (!templeLm) return;
+
+    const cx = templeLm.zone.x * width;
+    const cy = templeLm.zone.y * height;
+    const rxVal = templeLm.zone.rx * width;
+    const ryVal = templeLm.zone.ry * height;
+
+    // Support both progress.templeStage and previewTempleStyle for UI preview
+    const stage = progress.templeStage || 0;
+    const styleId = uiState.previewTempleStyle || progress.templeStyle || 'doric_gold';
+
+    ctx.save();
+
+    switch (stage) {
+      case 0:
+        drawTempleStage0_RuinedPlinth(cx, cy, rxVal, ryVal);
+        break;
+      case 1:
+        drawTempleStage1_Foundation(cx, cy, rxVal, ryVal);
+        break;
+      case 2:
+        drawTempleStage2_Columns(cx, cy, rxVal, ryVal);
+        break;
+      case 3:
+        drawTempleStage3_Roof(cx, cy, rxVal, ryVal);
+        break;
+      case 4:
+        drawTempleStage4_Complete(cx, cy, rxVal, ryVal, styleId);
+        break;
+    }
+
+    ctx.restore();
+  }
+
+  function drawTempleStage0_RuinedPlinth(cx, cy, rx, ry) {
+    // Ruined plinth with pulsing golden 🏛️ badge
+    ctx.fillStyle = 'rgba(139, 115, 85, 0.6)';
+    ctx.beginPath();
+    ctx.moveTo(cx - rx * 0.4, cy + ry * 0.2);
+    ctx.lineTo(cx - rx * 0.3, cy - ry * 0.1);
+    ctx.lineTo(cx + rx * 0.3, cy - ry * 0.1);
+    ctx.lineTo(cx + rx * 0.4, cy + ry * 0.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pulsing golden beacon
+    const pulse = Math.sin(animTime * 0.003) * 0.3 + 1.0;
+    const glowRadius = rx * 0.4 * pulse;
+
+    const glowGrad = ctx.createRadialGradient(cx, cy - ry * 0.3, 0, cx, cy - ry * 0.3, glowRadius);
+    glowGrad.addColorStop(0, 'rgba(255, 215, 0, 0.7)');
+    glowGrad.addColorStop(1, 'rgba(255, 215, 0, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy - ry * 0.3, glowRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Temple emoji badge
+    ctx.font = `${rx * 0.5}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('🏛️', cx, cy - ry * 0.3);
+  }
+
+  function drawTempleStage1_Foundation(cx, cy, rx, ry) {
+    // Partial clip reveal of marble steps/foundation + crisp drawn white marble stylobate platform & chisel sparkles
+    
+    // Draw partial restored image with low alpha (0.38 as per spec)
+    if (restoredLoaded && restoredImage) {
+      ctx.save();
+      ctx.globalAlpha = 0.38;
+      ctx.drawImage(restoredImage, 0, 0, width, height);
+      ctx.restore();
+    }
+
+    // Crisp white marble stylobate platform
+    ctx.fillStyle = 'rgba(245, 245, 245, 0.9)';
+    ctx.fillRect(cx - rx * 0.5, cy + ry * 0.1, rx, ry * 0.15);
+
+    // Foundation steps (3 tiers)
+    for (let i = 0; i < 3; i++) {
+      const stepWidth = rx * (0.8 - i * 0.1);
+      const stepY = cy + ry * (0.25 - i * 0.08);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.7 + i * 0.1})`;
+      ctx.fillRect(cx - stepWidth / 2, stepY, stepWidth, ry * 0.06);
+    }
+
+    // Chisel sparkles (small bright dots)
+    ctx.fillStyle = '#fffacd';
+    for (let i = 0; i < 8; i++) {
+      const angle = animTime * 0.002 + i * (Math.PI * 2 / 8);
+      const sx = cx + Math.cos(angle) * rx * 0.3;
+      const sy = cy + ry * 0.15 + Math.sin(angle) * ry * 0.1;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawTempleStage2_Columns(cx, cy, rx, ry) {
+    // Rising fluted white Doric marble columns + charming warm timber construction scaffolding & rising marble sparkles
+
+    // Foundation (from stage 1)
+    ctx.fillStyle = 'rgba(245, 245, 245, 0.95)';
+    ctx.fillRect(cx - rx * 0.5, cy + ry * 0.1, rx, ry * 0.15);
+
+    // Fluted Doric columns (6 columns)
+    const colCount = 6;
+    const colWidth = rx * 0.08;
+    const colHeight = ry * 0.5;
+    for (let i = 0; i < colCount; i++) {
+      const colX = cx - rx * 0.4 + i * (rx * 0.8 / (colCount - 1));
+      const colY = cy + ry * 0.1 - colHeight;
+
+      // Column shaft with flutes (vertical lines)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillRect(colX - colWidth / 2, colY, colWidth, colHeight);
+
+      // Fluting detail (3 vertical grooves)
+      ctx.strokeStyle = 'rgba(200, 200, 200, 0.5)';
+      ctx.lineWidth = 1;
+      for (let f = 0; f < 3; f++) {
+        const fluteX = colX - colWidth * 0.3 + f * (colWidth * 0.3);
+        ctx.beginPath();
+        ctx.moveTo(fluteX, colY);
+        ctx.lineTo(fluteX, colY + colHeight);
+        ctx.stroke();
+      }
+
+      // Simple Doric capital
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.fillRect(colX - colWidth * 0.7, colY - ry * 0.03, colWidth * 1.4, ry * 0.03);
+    }
+
+    // Warm timber scaffolding (wooden beams)
+    ctx.strokeStyle = 'rgba(139, 90, 43, 0.7)';
+    ctx.lineWidth = 3;
+    // Vertical poles
+    for (let i = 0; i < 3; i++) {
+      const poleX = cx - rx * 0.35 + i * (rx * 0.7 / 2);
+      ctx.beginPath();
+      ctx.moveTo(poleX, cy + ry * 0.1);
+      ctx.lineTo(poleX, cy - ry * 0.4);
+      ctx.stroke();
+    }
+    // Horizontal crossbeams
+    for (let i = 0; i < 2; i++) {
+      const beamY = cy - ry * (0.1 + i * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 0.35, beamY);
+      ctx.lineTo(cx + rx * 0.35, beamY);
+      ctx.stroke();
+    }
+
+    // Rising marble sparkles (golden dust motes)
+    ctx.fillStyle = 'rgba(255, 215, 0, 0.6)';
+    for (let i = 0; i < 12; i++) {
+      const phase = animTime * 0.001 + i * 0.5;
+      const mx = cx + Math.cos(phase) * rx * 0.4;
+      const my = cy - ry * 0.2 + Math.sin(phase * 0.7) * ry * 0.3 - (animTime % 2000) / 2000 * ry * 0.5;
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawTempleStage3_Roof(cx, cy, rx, ry) {
+    // 0.85 alpha restored Parthenon reveal + shimmering golden triangular pediment glint
+
+    // Restored image at 0.85 alpha
+    if (restoredLoaded && restoredImage) {
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(restoredImage, 0, 0, width, height);
+      ctx.restore();
+    }
+
+    // Columns (simplified from stage 2)
+    const colCount = 6;
+    const colWidth = rx * 0.08;
+    const colHeight = ry * 0.5;
+    for (let i = 0; i < colCount; i++) {
+      const colX = cx - rx * 0.4 + i * (rx * 0.8 / (colCount - 1));
+      const colY = cy + ry * 0.1 - colHeight;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillRect(colX - colWidth / 2, colY, colWidth, colHeight);
+    }
+
+    // Golden triangular pediment (roof)
+    ctx.fillStyle = 'rgba(232, 184, 75, 0.8)';
+    ctx.beginPath();
+    ctx.moveTo(cx - rx * 0.45, cy - ry * 0.4);
+    ctx.lineTo(cx, cy - ry * 0.6);
+    ctx.lineTo(cx + rx * 0.45, cy - ry * 0.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shimmering golden glint on pediment
+    const glintPhase = animTime * 0.003;
+    const glintX = cx + Math.cos(glintPhase) * rx * 0.2;
+    const glintY = cy - ry * 0.5;
+    ctx.fillStyle = 'rgba(255, 255, 200, 0.9)';
+    ctx.beginPath();
+    ctx.arc(glintX, glintY, rx * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawTempleStage4_Complete(cx, cy, rx, ry, styleId) {
+    // Full 1.0 restored Parthenon Temple reveal + warm diagonal golden sunbeams, flickering temple braziers, and chosen architectural style aura!
+
+    // Full restored image at 1.0 alpha
+    if (restoredLoaded && restoredImage) {
+      ctx.save();
+      ctx.globalAlpha = 1.0;
+      ctx.drawImage(restoredImage, 0, 0, width, height);
+      ctx.restore();
+    }
+
+    // Warm diagonal golden sunbeams
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.3)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 5; i++) {
+      const angle = -Math.PI / 4 + i * (Math.PI / 8);
+      const startX = cx + Math.cos(angle) * rx * 0.3;
+      const startY = cy - ry * 0.6;
+      const endX = startX + Math.cos(angle) * rx * 0.5;
+      const endY = startY + Math.sin(angle) * rx * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Flickering temple braziers (2 on sides)
+    const flicker = Math.sin(animTime * 0.005) * 0.3 + 0.7;
+    ctx.fillStyle = 'rgba(255, 140, 66, 0.8)';
+    for (let i = 0; i < 2; i++) {
+      const bx = cx + (i === 0 ? -rx * 0.5 : rx * 0.5);
+      const by = cy + ry * 0.1;
+      ctx.beginPath();
+      ctx.arc(bx, by, rx * 0.08 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Architectural style aura
+    const style = getStyle(styleId);
+    if (style) {
+      drawStyleFlair(cx, cy, rx, ry, style);
+    }
+  }
+
   function drawBursts() {
     if (!ctx) return;
 
@@ -411,6 +672,38 @@ export function createSanctuaryRenderer(canvas) {
 
       ctx.restore();
     }
+  }
+
+  // ---- Mediterranean Sun-Motes & Olive Petals ----
+
+  function drawMediterraneanAtmosphere() {
+    if (!ctx) return;
+
+    ctx.save();
+
+    // Floating golden sun-motes (15 particles drifting across canvas)
+    ctx.fillStyle = 'rgba(255, 215, 0, 0.4)';
+    for (let i = 0; i < 15; i++) {
+      const phase = animTime * 0.0008 + i * 0.7;
+      const mx = (width * 0.1 + Math.cos(phase) * width * 0.4 + i * width / 15) % width;
+      const my = (height * 0.2 + Math.sin(phase * 0.6) * height * 0.3 + i * height / 15) % height;
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Drifting olive petals (8 green ellipses)
+    ctx.fillStyle = 'rgba(67, 199, 120, 0.3)';
+    for (let i = 0; i < 8; i++) {
+      const phase = animTime * 0.001 + i * 1.2;
+      const px = (width * 0.15 + Math.cos(phase) * width * 0.35 + i * width / 8) % width;
+      const py = (height * 0.3 + Math.sin(phase * 0.8) * height * 0.25 + i * height / 8) % height;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 3, 6, phase, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   // ---- Public API ----
@@ -458,7 +751,7 @@ export function createSanctuaryRenderer(canvas) {
   /**
    * Draw the sanctuary.
    * @param {object} progress Sanctuary progress state
-   * @param {object} uiState Optional UI state (selectedLandmarkId, previewStyle)
+   * @param {object} uiState Optional UI state (selectedLandmarkId, previewStyle, previewTempleStyle)
    */
   function draw(progress, uiState = {}) {
     if (!ctx || !progress) return;
@@ -470,6 +763,9 @@ export function createSanctuaryRenderer(canvas) {
 
     // Draw background (ruins or gradient fallback)
     drawBackground();
+
+    // Draw Mediterranean atmosphere (sun-motes & olive petals)
+    drawMediterraneanAtmosphere();
 
     // Draw restored zones for each landmark
     const previewStyle = uiState.previewStyle || null;
@@ -485,6 +781,9 @@ export function createSanctuaryRenderer(canvas) {
         drawLandmarkRestored(lm, stage, previewStyleId || styleId, isPreview);
       }
     }
+
+    // Draw temple construction (4-stage Greek Temple)
+    drawTempleConstruction(progress, uiState);
 
     // Draw interactive pins
     drawPins(progress, uiState);

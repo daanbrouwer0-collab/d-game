@@ -440,3 +440,149 @@ test('draw with all three styles renders distinctly', () => {
     assert.ok(totalCalls > 5, `Style ${style.id} should produce draw calls`);
   }
 });
+
+// ---- Temple Construction Tests (4-Stage Grand Greek Temple) ----
+
+test('draw temple stage 0 - ruined plinth with golden beacon', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.templeStage = 0;
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render temple stage 0 (ruined plinth + beacon)
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+
+  // Should have fillText for 🏛️ emoji badge
+  const textCalls = ctx._calls.filter(c => c.name === 'fillText');
+  assert.ok(textCalls.length > 0, 'Temple stage 0 should draw emoji badge');
+
+  // Should have arc calls for pulsing glow
+  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
+  assert.ok(arcCalls.length > 0, 'Temple stage 0 should draw glow arcs');
+});
+
+test('draw temple stage 1 - marble foundation with sparkles', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.templeStage = 1;
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render foundation steps and chisel sparkles
+  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
+  assert.ok(fillRectCalls.length > 0, 'Temple stage 1 should draw foundation rectangles');
+
+  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
+  assert.ok(arcCalls.length > 0, 'Temple stage 1 should draw chisel sparkles');
+});
+
+test('draw temple stage 2 - Doric columns with scaffolding', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.templeStage = 2;
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render columns (fillRect for shafts) and scaffolding (stroke for beams)
+  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
+  assert.ok(fillRectCalls.length > 5, 'Temple stage 2 should draw multiple column rectangles');
+
+  const strokeCalls = ctx._calls.filter(c => c.name === 'stroke');
+  assert.ok(strokeCalls.length > 0, 'Temple stage 2 should draw scaffolding strokes');
+});
+
+test('draw temple stage 3 - golden pediment with glint', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.templeStage = 3;
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render pediment triangle and shimmering glint
+  const fillCalls = ctx._calls.filter(c => c.name === 'fill');
+  assert.ok(fillCalls.length > 0, 'Temple stage 3 should draw pediment and glint fills');
+
+  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
+  assert.ok(arcCalls.length > 0, 'Temple stage 3 should draw glint arc');
+});
+
+test('draw temple stage 4 - complete Parthenon with sunbeams and braziers', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.templeStage = 4;
+  progress.templeStyle = 'doric_gold';
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render full temple with sunbeams, braziers, and style aura
+  const strokeCalls = ctx._calls.filter(c => c.name === 'stroke');
+  assert.ok(strokeCalls.length > 0, 'Temple stage 4 should draw sunbeam strokes');
+
+  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
+  assert.ok(arcCalls.length > 5, 'Temple stage 4 should draw brazier and style flair arcs');
+});
+
+test('draw temple with previewTempleStyle override', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.templeStage = 4;
+
+  ctx._resetCalls();
+  renderer.draw(progress, { previewTempleStyle: 'aegean_azure' });
+
+  // Should render with azure style flair
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 10, 'Temple stage 4 with preview style should produce many draw calls');
+});
+
+test('draw temple stages 0-4 all render without errors', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  for (let stage = 0; stage <= 4; stage++) {
+    const progress = createInitialProgress();
+    progress.templeStage = stage;
+
+    ctx._resetCalls();
+    renderer.draw(progress);
+
+    // Each stage should produce draw calls without throwing
+    const totalCalls = ctx._calls.length;
+    assert.ok(totalCalls > 0, `Temple stage ${stage} should produce draw calls`);
+  }
+});
+
+test('draw Mediterranean atmosphere with sun-motes and olive petals', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should have many arc calls for sun-motes and ellipse calls for olive petals
+  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
+  assert.ok(arcCalls.length > 10, 'Mediterranean atmosphere should draw many sun-mote arcs');
+
+  const ellipseCalls = ctx._calls.filter(c => c.name === 'ellipse');
+  assert.ok(ellipseCalls.length > 5, 'Mediterranean atmosphere should draw olive petal ellipses');
+});
