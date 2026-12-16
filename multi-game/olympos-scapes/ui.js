@@ -1,0 +1,844 @@
+// multi-game/olympos-scapes/ui.js
+// Olympos Scapes — Main UI controller integrating all game modules.
+
+import {
+  GEMS, POWERUPS, OBSTACLES, STYLES, LANDMARKS, CHAPTERS,
+  RENOVATION_TASKS, BOOSTERS, DELPHIC_MAXIMS,
+  getGem, getLandmark, getStyle, getTask, getChapter, getBooster
+} from './mythology.js';
+
+import {
+  createBoard, findValidMoves, findHint, canSwap, applySwap,
+  checkGoalsComplete, calculateStars, calculateCoins, useBooster
+} from './match3.js';
+
+import { LEVELS, getLevel } from './levels.js';
+
+import {
+  STORAGE_KEY, createInitialProgress, loadProgress, saveProgress,
+  recordLevelWin, recordLevelLoss, refillLives, getAvailableTasks,
+  canCompleteTask, completeTask, setLandmarkStyle, buyBooster,
+  consumeBooster, getSanctuaryCompletionPct, claimDailyBlessing
+} from './sanctuary.js';
+
+import { createAudio } from './audio.js';
+import { createBoardRenderer } from './board-renderer.js';
+import { createSanctuaryRenderer } from './sanctuary-renderer.js';
+
+/**
+ * Mount the Olympos Scapes UI into the given root element.
+ * @param {{ root: HTMLElement }} opts
+ */
+
+// Helper functions for mentor portrait and dialogue
+function getMentorPortrait(progress) {
+  const tasks = getAvailableTasks(progress);
+  if (tasks.length > 0) {
+    const task = tasks[0];
+    return task.mentor === 'athena' ? './assets/mentor-athena.jpg' : './assets/mentor-daedalus.jpg';
+  }
+  // Default to Daedalus for chapter 1, Athena for later
+  const pct = getSanctuaryCompletionPct(progress);
+  return pct >= 30 ? './assets/mentor-athena.jpg' : './assets/mentor-daedalus.jpg';
+}
+
+function getMentorName(progress) {
+  const tasks = getAvailableTasks(progress);
+  if (tasks.length > 0) {
+    return tasks[0].mentor === 'athena' ? 'Athena' : 'Daedalus';
+  }
+  const pct = getSanctuaryCompletionPct(progress);
+  return pct >= 30 ? 'Athena' : 'Daedalus';
+}
+
+function getMentorDialogue(progress) {
+  const tasks = getAvailableTasks(progress);
+  if (tasks.length > 0) {
+    return tasks[0].dialogueBefore;
+  }
+  return 'Het hele heiligdom straalt weer in volle glorie, meesterbouwer!';
+}
+
+function getCurrentChapterNum(progress) {
+  const tasks = getAvailableTasks(progress);
+  if (tasks.length > 0) return tasks[0].chapter;
+  return CHAPTERS[CHAPTERS.length - 1]?.id || 3;
+}
+
+function getTaskProgressPct(progress) {
+  const total = RENOVATION_TASKS.length || 12;
+  const done = (progress.completedTasks || []).length;
+  return Math.min(100, Math.round((done / total) * 100));
+}
+
+export function OlymposScapesUI({ root }) {
+  // ─── State ──────────────────────────────────────────────────────────────
+  let progress = loadProgress(localStorage) || createInitialProgress();
+  let audio = createAudio();
+  let currentView = 'sanctuary'; // 'sanctuary' | 'puzzle'
+  let currentLevelId = null;
+  let boardState = null;
+  let boardRenderer = null;
+  let sanctuaryRenderer = null;
+  let selectedCell = null;
+  let armedBooster = null;
+  let activeHint = null;
+  let previewStyle = null;
+  let hintTimer = null;
+  let animFrame = null;
+
+  // ─── DOM Setup ──────────────────────────────────────────────────────────
+  root.innerHTML = `
+    <div class="os-app" data-view="${currentView}">
+      <!-- Top Resource Bar -->
+      <header class="os-topbar">
+        <h1 class="os-title">Olympos Scapes</h1>
+        <div class="os-resources">
+          <div class="os-resource">
+            <span class="os-resource-icon">⭐</span>
+            <span class="os-resource-value" data-res="stars">${progress.stars}</span>
+          </div>
+          <div class="os-resource">
+            <span class="os-resource-icon">🪙</span>
+            <span class="os-resource-value" data-res="coins">${progress.coins}</span>
+          </div>
+          <div class="os-resource">
+            <span class="os-resource-icon">❤️</span>
+            <span class="os-resource-value" data-res="lives">${progress.lives}/${progress.maxLives}</span>
+          </div>
+          <button type="button" class="os-mute-btn" data-action="toggle-mute">
+            ${audio.isMuted() ? '🔇' : '🔊'}
+          </button>
+        </div>
+      </header>
+
+      <!-- Sanctuary View -->
+      <section class="os-view is-active" data-view-panel="sanctuary">
+        <div class="os-sanctuary-canvas-wrap">
+          <canvas class="os-sanctuary-canvas"></canvas>
+        </div>
+
+        <div class="os-mentor-banner">
+          <img class="os-mentor-portrait" src="${getMentorPortrait(progress)}" alt="${getMentorName(progress)}" />
+          <div class="os-mentor-content">
+            <div class="os-mentor-name">${getMentorName(progress)}</div>
+            <div class="os-mentor-dialogue">${getMentorDialogue(progress)}</div>
+          </div>
+        </div>
+
+        <div class="os-completion-bar">
+          <div class="os-completion-text">Herbouw: ${getSanctuaryCompletionPct(progress)}% · Hoofdstuk 1</div>
+          <div class="os-progress-track">
+            <div class="os-progress-fill" style="width: ${getSanctuaryCompletionPct(progress)}%"></div>
+          </div>
+        </div>
+
+        <div class="os-action-bar">
+          <button type="button" class="os-btn os-btn-secondary" data-action="open-tasks">
+            📋 Taken
+            ${getAvailableTasks(progress).length > 0 && progress.stars >= getAvailableTasks(progress)[0].costStars ? '<span class="os-badge">!</span>' : ''}
+          </button>
+          <button type="button" class="os-btn os-btn-secondary" data-action="open-shop">
+            🛍️ Winkel
+          </button>
+          <button type="button" class="os-btn os-btn-primary" data-action="play-level">
+            ▶ Level ${progress.currentLevel}
+          </button>
+        </div>
+      </section>
+
+      <!-- Puzzle View -->
+      <section class="os-view" data-view-panel="puzzle">
+        <div class="os-puzzle-header">
+          <button type="button" class="os-back-btn" data-action="back-to-sanctuary">← Heiligdom</button>
+          <div class="os-level-title"></div>
+          <div class="os-moves-badge" data-res="moves">0</div>
+        </div>
+
+        <div class="os-goals-bar"></div>
+
+        <div class="os-board-wrap">
+          <canvas class="os-board-canvas"></canvas>
+        </div>
+
+        <div class="os-booster-bar">
+          ${BOOSTERS.map(b => `
+            <button type="button" class="os-booster-btn" data-booster="${b.id}">
+              <span class="os-booster-icon">${b.icon}</span>
+              <span class="os-booster-count" data-booster-count="${b.id}">${progress.boosters[b.id] || 0}</span>
+            </button>
+          `).join('')}
+        </div>
+      </section>
+
+      <!-- Modal Container -->
+      <div class="os-modal-overlay" hidden></div>
+    </div>
+  `;
+
+  const appEl = root.querySelector('.os-app');
+  const sanctuaryCanvas = root.querySelector('.os-sanctuary-canvas');
+  const boardCanvas = root.querySelector('.os-board-canvas');
+  const modalOverlay = root.querySelector('.os-modal-overlay');
+
+  // ─── Renderers ──────────────────────────────────────────────────────────
+  sanctuaryRenderer = createSanctuaryRenderer(sanctuaryCanvas);
+  boardRenderer = createBoardRenderer(boardCanvas);
+
+  // ─── Sanctuary Rendering Loop ───────────────────────────────────────────
+  function renderSanctuary() {
+    sanctuaryRenderer.draw(progress, { previewStyle });
+    animFrame = requestAnimationFrame(renderSanctuary);
+  }
+  renderSanctuary();
+
+  // ─── Update Resource Bar & Sanctuary Chrome ─────────────────────────────
+  function updateSanctuaryChrome() {
+    const pct = getTaskProgressPct(progress);
+    const doneTasks = (progress.completedTasks || []).length;
+    const chNum = getCurrentChapterNum(progress);
+    const compText = root.querySelector('.os-completion-text');
+    if (compText) compText.textContent = `Herbouw: ${pct}% (${doneTasks}/${RENOVATION_TASKS.length}) · Hoofdstuk ${chNum}`;
+    const compFill = root.querySelector('.os-progress-fill');
+    if (compFill) compFill.style.width = `${pct}%`;
+
+    const portrait = root.querySelector('.os-mentor-portrait');
+    if (portrait) {
+      portrait.src = getMentorPortrait(progress);
+      portrait.alt = getMentorName(progress);
+    }
+    const mName = root.querySelector('.os-mentor-name');
+    if (mName) mName.textContent = getMentorName(progress);
+    const mDlg = root.querySelector('.os-mentor-dialogue');
+    if (mDlg) mDlg.textContent = getMentorDialogue(progress);
+
+    const tasksBtn = root.querySelector('[data-action="open-tasks"]');
+    if (tasksBtn) {
+      const avail = getAvailableTasks(progress);
+      const canDoNext = avail.length > 0 && progress.stars >= avail[0].costStars;
+      tasksBtn.innerHTML = `📋 Taken${canDoNext ? ' <span class="os-badge">!</span>' : ''}`;
+    }
+
+    const playBtn = root.querySelector('[data-action="play-level"]');
+    if (playBtn) playBtn.textContent = `▶ Level ${progress.currentLevel}`;
+  }
+
+  function updateResources() {
+    root.querySelector('[data-res="stars"]').textContent = progress.stars;
+    root.querySelector('[data-res="coins"]').textContent = progress.coins;
+    root.querySelector('[data-res="lives"]').textContent = `${progress.lives}/${progress.maxLives}`;
+    updateSanctuaryChrome();
+  }
+  updateSanctuaryChrome();
+
+  // ─── Switch View ────────────────────────────────────────────────────────
+  function switchView(view) {
+    currentView = view;
+    appEl.setAttribute('data-view', view);
+
+    root.querySelectorAll('.os-view').forEach(el => {
+      el.classList.toggle('is-active', el.getAttribute('data-view-panel') === view);
+    });
+
+    if (view === 'sanctuary') {
+      cancelAnimationFrame(animFrame);
+      renderSanctuary();
+    } else if (view === 'puzzle' && boardState) {
+      startBoardLoop();
+    }
+  }
+
+  // ─── Start Level ────────────────────────────────────────────────────────
+  function startLevel(levelId) {
+    const level = getLevel(levelId);
+    if (!level) return;
+
+    currentLevelId = levelId;
+    boardState = createBoard(level, { seed: 100 + levelId });
+    selectedCell = null;
+    armedBooster = null;
+
+    // Update UI
+    root.querySelector('.os-level-title').textContent = level.title;
+    updateMovesBadge();
+    updateGoalsBar();
+    updateBoosterCounts();
+
+    switchView('puzzle');
+    boardRenderer.resize();
+    startBoardLoop();
+  }
+
+  // ─── Board Render Loop ──────────────────────────────────────────────────
+  function startBoardLoop() {
+    if (animFrame) cancelAnimationFrame(animFrame);
+
+    function loop() {
+      if (!boardState || currentView !== 'puzzle') return;
+      boardRenderer.draw(boardState, {
+        selected: selectedCell,
+        activeBooster: armedBooster,
+        hint: activeHint,
+      });
+      animFrame = requestAnimationFrame(loop);
+    }
+    loop();
+  }
+
+  // ─── Update Moves Badge ─────────────────────────────────────────────────
+  function updateMovesBadge() {
+    if (!boardState) return;
+    root.querySelector('[data-res="moves"]').textContent = boardState.movesLeft;
+  }
+
+  // ─── Update Goals Bar ───────────────────────────────────────────────────
+  function updateGoalsBar() {
+    if (!boardState) return;
+    const goalsBar = root.querySelector('.os-goals-bar');
+    goalsBar.innerHTML = boardState.goals.map((goal, i) => {
+      const done = boardState.progress[i] >= goal.count;
+      let icon = '🎯';
+      if (goal.kind === 'gem') icon = getGem(goal.gem)?.symbol || '💎';
+      else if (goal.kind === 'crate') icon = '📦';
+      else if (goal.kind === 'vines') icon = '🌿';
+      else if (goal.kind === 'marble_floor') icon = '🏛️';
+      else if (goal.kind === 'relic') icon = '🏺';
+
+      return `<div class="os-goal-pill${done ? ' is-complete' : ''}">
+        <span>${icon}</span>
+        <span>${boardState.progress[i]}/${goal.count}</span>
+      </div>`;
+    }).join('');
+  }
+
+  // ─── Update Booster Counts ──────────────────────────────────────────────
+  function updateBoosterCounts() {
+    BOOSTERS.forEach(b => {
+      const el = root.querySelector(`[data-booster-count="${b.id}"]`);
+      if (el) el.textContent = progress.boosters[b.id] || 0;
+    });
+  }
+
+  // ─── Handle Board Interaction ───────────────────────────────────────────
+  let pointerDownCell = null;
+  let pointerDownTime = 0;
+
+  boardCanvas.addEventListener('pointerdown', (e) => {
+    if (!boardState || boardState.status !== 'playing') return;
+    const hit = boardRenderer.hitTest(e.clientX, e.clientY);
+    if (!hit) return;
+
+    pointerDownCell = hit;
+    pointerDownTime = Date.now();
+
+    // If hammer armed, use it immediately
+    if (armedBooster === 'hammer') {
+      useHammerAt(hit.row, hit.col);
+      return;
+    }
+
+    // Tap-select logic
+    if (selectedCell) {
+      const dr = Math.abs(selectedCell.row - hit.row);
+      const dc = Math.abs(selectedCell.col - hit.col);
+      if (dr + dc === 1) {
+        // Adjacent: try swap
+        trySwap(selectedCell.row, selectedCell.col, hit.row, hit.col);
+        selectedCell = null;
+      } else {
+        // Non-adjacent: reselect
+        selectedCell = hit;
+      }
+    } else {
+      selectedCell = hit;
+    }
+
+    resetHintTimer();
+  });
+
+  boardCanvas.addEventListener('pointermove', (e) => {
+    if (!boardState || !pointerDownCell) return;
+    const hit = boardRenderer.hitTest(e.clientX, e.clientY);
+    if (!hit) return;
+
+    const dr = Math.abs(pointerDownCell.row - hit.row);
+    const dc = Math.abs(pointerDownCell.col - hit.col);
+
+    // Drag-swipe: if moved to adjacent cell, trigger swap
+    if (dr + dc === 1 && Date.now() - pointerDownTime < 500) {
+      trySwap(pointerDownCell.row, pointerDownCell.col, hit.row, hit.col);
+      pointerDownCell = null;
+      selectedCell = null;
+    }
+  });
+
+  boardCanvas.addEventListener('pointerup', () => {
+    pointerDownCell = null;
+  });
+
+  // ─── Try Swap ───────────────────────────────────────────────────────────
+  function trySwap(r1, c1, r2, c2) {
+    if (!boardState || boardState.status !== 'playing') return;
+
+    const result = applySwap(boardState, r1, c1, r2, c2);
+    if (!result.ok) return;
+
+    audio.playSwap();
+    updateMovesBadge();
+    updateGoalsBar();
+
+    // Trigger visual events
+    if (result.events && result.events.length > 0) {
+      boardRenderer.triggerEvents(result.events);
+      playEventSounds(result.events);
+    }
+
+    // Check win/loss
+    if (boardState.status === 'won') {
+      setTimeout(() => showVictoryModal(), 500);
+    } else if (boardState.status === 'lost') {
+      setTimeout(() => showLoseModal(), 500);
+    }
+  }
+
+  // ─── Play Event Sounds ──────────────────────────────────────────────────
+  function playEventSounds(events) {
+    for (const ev of events) {
+      if (ev.type === 'match') audio.playMatch(ev.combo || 1);
+      else if (ev.type === 'spawn_powerup') audio.playPowerup(ev.powerup);
+      else if (ev.type === 'obstacle_hit') audio.playObstacleBreak();
+    }
+  }
+
+  // ─── Use Hammer Booster ─────────────────────────────────────────────────
+  function useHammerAt(row, col) {
+    if (!boardState || boardState.status !== 'playing') return;
+    if ((progress.boosters.hammer || 0) <= 0) return;
+
+    const result = useBooster(boardState, 'hammer', { row, col });
+    if (!result.ok) return;
+
+    const consumed = consumeBooster(progress, 'hammer');
+    if (consumed.ok) progress = consumed.progress;
+    saveProgress(progress, localStorage);
+    armedBooster = null;
+    activeHint = null;
+    root.querySelectorAll('.os-booster-btn').forEach(b => b.classList.remove('is-armed'));
+    updateResources();
+    updateGoalsBar();
+    updateBoosterCounts();
+
+    boardRenderer.triggerEvents(result.events);
+    playEventSounds(result.events);
+
+    if (boardState.status === 'won') {
+      setTimeout(() => showVictoryModal(), 500);
+    }
+  }
+
+  // ─── Hint Timer ─────────────────────────────────────────────────────────
+  function resetHintTimer() {
+    activeHint = null;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      if (!boardState || boardState.status !== 'playing') return;
+      activeHint = findHint(boardState);
+    }, 4000);
+  }
+
+  // ─── Show Victory Modal ─────────────────────────────────────────────────
+  function showVictoryModal() {
+    const stars = calculateStars(boardState);
+    const coins = calculateCoins(boardState);
+
+    // Record win
+    const result = recordLevelWin(progress, currentLevelId, stars, coins);
+    progress = result.progress;
+    saveProgress(progress, localStorage);
+    updateResources();
+
+    audio.playWin();
+
+    const maxim = DELPHIC_MAXIMS[Math.floor(Math.random() * DELPHIC_MAXIMS.length)];
+
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">Overwinning!</h2>
+        <div class="os-modal-body">
+          <div class="os-result-stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+          <div class="os-result-coins">+${coins} 🪙</div>
+          <div class="os-delphic-maxim">"${maxim}"</div>
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-sanctuary">
+            🏛️ Naar Heiligdom
+          </button>
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-next-level">
+            ▶ Volgend Level
+          </button>
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+  }
+
+  // ─── Show Lose Modal ────────────────────────────────────────────────────
+  function showLoseModal() {
+    progress = recordLevelLoss(progress);
+    saveProgress(progress, localStorage);
+    updateResources();
+
+    audio.playLose();
+
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">Geen Zetten Meer</h2>
+        <div class="os-modal-body">
+          <p>Probeer het opnieuw of keer terug naar het heiligdom.</p>
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-sanctuary">
+            🏛️ Naar Heiligdom
+          </button>
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-retry">
+            🔄 Opnieuw
+          </button>
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+  }
+
+  // ─── Show Tasks Modal ───────────────────────────────────────────────────
+  function showTasksModal() {
+    const tasks = getAvailableTasks(progress);
+    if (tasks.length === 0) {
+      modalOverlay.innerHTML = `
+        <div class="os-modal">
+          <h2 class="os-modal-title">Taken</h2>
+          <div class="os-modal-body">
+            <p>Alle taken zijn voltooid. Speel levels om sterren te verdienen!</p>
+          </div>
+          <div class="os-modal-actions">
+            <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Sluiten</button>
+          </div>
+        </div>
+      `;
+      modalOverlay.hidden = false;
+      return;
+    }
+
+    const task = tasks[0];
+    const landmark = getLandmark(task.landmarkId);
+    const mentorName = task.mentor === 'daedalus' ? 'Daedalus' : 'Athena';
+    const canDo = canCompleteTask(progress, task.id);
+
+    let styleButtons = '';
+    if (task.grantsChoice) {
+      // Default to doric_gold for initial selection
+      const defaultStyle = 'doric_gold';
+      styleButtons = `
+        <div class="os-style-picker">
+          ${STYLES.map(s => `
+            <button type="button" class="os-style-btn${s.id === defaultStyle ? ' is-selected' : ''}" data-style="${s.id}">
+              <div class="os-style-swatch" style="background: ${s.color}"></div>
+              <div>${s.name}</div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">Herstel Taak</h2>
+        <div class="os-modal-body">
+          <div class="os-task-card">
+            <div class="os-task-title">${task.title}</div>
+            <div class="os-task-meta">
+              <span>⭐ ${task.costStars} ${task.costStars === 1 ? 'ster' : 'sterren'}</span>
+              <span>🪙 ${task.rewardCoins} drachmen</span>
+            </div>
+            <div class="os-task-dialogue">${task.dialogueBefore}</div>
+            ${styleButtons}
+          </div>
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Annuleren</button>
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="complete-task" data-task-id="${task.id}" ${canDo ? '' : 'disabled'}>
+            ✨ Herbouw!
+          </button>
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+
+    // Style selection handler with live preview on sanctuary
+    let selectedStyle = task.grantsChoice ? 'doric_gold' : null;
+    if (task.grantsChoice) {
+      previewStyle = { landmarkId: task.landmarkId, styleId: selectedStyle };
+    }
+    modalOverlay.querySelectorAll('.os-style-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        modalOverlay.querySelectorAll('.os-style-btn').forEach(b => b.classList.remove('is-selected'));
+        btn.classList.add('is-selected');
+        selectedStyle = btn.getAttribute('data-style');
+        previewStyle = { landmarkId: task.landmarkId, styleId: selectedStyle };
+      });
+    });
+
+    // Complete task handler
+    const completeBtn = modalOverlay.querySelector('[data-action="complete-task"]');
+    if (completeBtn) {
+      completeBtn.addEventListener('click', () => {
+        const result = completeTask(progress, task.id, selectedStyle);
+        if (result.ok) {
+          progress = result.progress;
+          previewStyle = null;
+          saveProgress(progress, localStorage);
+          updateResources();
+
+          // Trigger restore burst and sound
+          sanctuaryRenderer.triggerRestoreBurst(task.landmarkId);
+          audio.playRestore();
+
+          modalOverlay.hidden = true;
+        }
+      });
+    }
+  }
+
+  // ─── Show Shop Modal ────────────────────────────────────────────────────
+  function showShopModal() {
+    const dailyAvailable = claimDailyBlessing(progress).ok;
+
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">Winkel</h2>
+        <div class="os-modal-body">
+          <div class="os-shop-section">
+            <div class="os-shop-title">Dagelijkse Zegen</div>
+            <button type="button" class="os-btn os-btn-primary" data-action="claim-daily" ${dailyAvailable ? '' : 'disabled'}>
+              🎁 Claim +75 🪙 & +1 🔨
+            </button>
+          </div>
+
+          <div class="os-shop-section">
+            <div class="os-shop-title">Boosters</div>
+            ${BOOSTERS.map(b => `
+              <div class="os-booster-shop-item">
+                <span class="os-booster-shop-icon">${b.icon}</span>
+                <div class="os-booster-shop-info">
+                  <div class="os-booster-shop-name">${b.name}</div>
+                  <div class="os-booster-shop-desc">${b.description}</div>
+                </div>
+                <button type="button" class="os-booster-shop-buy" data-buy-booster="${b.id}" ${progress.coins >= b.costCoins ? '' : 'disabled'}>
+                  ${b.costCoins} 🪙
+                </button>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="os-shop-section">
+            <div class="os-shop-title">Levels</div>
+            <div class="os-level-grid">
+              ${LEVELS.map(l => {
+                const unlocked = l.id <= progress.highestUnlockedLevel;
+                const completed = (progress.levelStars[l.id] || 0) > 0;
+                return `<div class="os-level-cell${unlocked ? ' is-unlocked' : ' is-locked'}${completed ? ' is-completed' : ''}" data-level="${l.id}">
+                  ${l.id}
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Sluiten</button>
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+
+    // Daily blessing handler
+    const dailyBtn = modalOverlay.querySelector('[data-action="claim-daily"]');
+    if (dailyBtn) {
+      dailyBtn.addEventListener('click', () => {
+        const result = claimDailyBlessing(progress);
+        if (result.ok) {
+          progress = result.progress;
+          saveProgress(progress, localStorage);
+          updateResources();
+          showShopModal(); // Refresh
+        }
+      });
+    }
+
+    // Buy booster handlers
+    modalOverlay.querySelectorAll('[data-buy-booster]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const boosterId = btn.getAttribute('data-buy-booster');
+        const result = buyBooster(progress, boosterId);
+        if (result.ok) {
+          progress = result.progress;
+          saveProgress(progress, localStorage);
+          updateResources();
+          showShopModal(); // Refresh
+        }
+      });
+    });
+
+    // Level cell handlers
+    modalOverlay.querySelectorAll('.os-level-cell.is-unlocked').forEach(cell => {
+      cell.addEventListener('click', () => {
+        const levelId = parseInt(cell.getAttribute('data-level'));
+        modalOverlay.hidden = true;
+        startLevel(levelId);
+      });
+    });
+  }
+
+  // ─── Global Click Handlers ──────────────────────────────────────────────
+  appEl.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-action]');
+    if (!target) return;
+
+    const action = target.getAttribute('data-action');
+
+    switch (action) {
+      case 'toggle-mute':
+        audio.setMuted(!audio.isMuted());
+        target.textContent = audio.isMuted() ? '🔇' : '🔊';
+        break;
+
+      case 'open-tasks':
+        showTasksModal();
+        break;
+
+      case 'open-shop':
+        showShopModal();
+        break;
+
+      case 'play-level':
+        startLevel(progress.currentLevel);
+        break;
+
+      case 'back-to-sanctuary':
+        switchView('sanctuary');
+        break;
+
+      case 'modal-close':
+        previewStyle = null;
+        modalOverlay.hidden = true;
+        break;
+
+      case 'modal-sanctuary':
+        modalOverlay.hidden = true;
+        switchView('sanctuary');
+        break;
+
+      case 'modal-next-level':
+        modalOverlay.hidden = true;
+        startLevel(progress.currentLevel);
+        break;
+
+      case 'modal-retry':
+        modalOverlay.hidden = true;
+        startLevel(currentLevelId);
+        break;
+    }
+  });
+
+  // ─── Booster Bar Handlers ───────────────────────────────────────────────
+  root.querySelectorAll('[data-booster]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const boosterId = btn.getAttribute('data-booster');
+      if ((progress.boosters[boosterId] || 0) <= 0) return;
+
+      if (boosterId === 'hammer') {
+        armedBooster = armedBooster === 'hammer' ? null : 'hammer';
+        root.querySelectorAll('.os-booster-btn').forEach(b => b.classList.remove('is-armed'));
+        if (armedBooster) btn.classList.add('is-armed');
+      } else {
+        // Use immediately
+        const result = useBooster(boardState, boosterId);
+        if (result.ok) {
+          const consumed = consumeBooster(progress, boosterId);
+          if (consumed.ok) progress = consumed.progress;
+          saveProgress(progress, localStorage);
+          activeHint = null;
+          updateResources();
+          updateGoalsBar();
+          updateBoosterCounts();
+
+          boardRenderer.triggerEvents(result.events);
+          playEventSounds(result.events);
+          if (boardState.status === 'won') {
+            setTimeout(() => showVictoryModal(), 500);
+          }
+        }
+      }
+    });
+  });
+
+  // ─── Sanctuary Canvas Click ─────────────────────────────────────────────
+  sanctuaryCanvas.addEventListener('click', (e) => {
+    const rect = sanctuaryCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const landmark = sanctuaryRenderer.hitTestLandmark(x, y);
+    if (!landmark) return;
+    const stage = progress.landmarkStage?.[landmark.id] || 0;
+    if (stage >= 2) {
+      const currentStyle = progress.landmarkStyles?.[landmark.id] || 'doric_gold';
+      modalOverlay.innerHTML = `
+        <div class="os-modal">
+          <h2 class="os-modal-title">🎨 ${landmark.name}</h2>
+          <div class="os-modal-body">
+            <p>${landmark.description}</p>
+            <div class="os-style-picker">
+              ${STYLES.map(s => `
+                <button type="button" class="os-style-btn${s.id === currentStyle ? ' is-selected' : ''}" data-restyle="${s.id}">
+                  <div class="os-style-swatch" style="background: ${s.color}"></div>
+                  <div>${s.name}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="os-modal-actions">
+            <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Klaar</button>
+          </div>
+        </div>
+      `;
+      modalOverlay.hidden = false;
+      modalOverlay.querySelectorAll('[data-restyle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const styleId = btn.getAttribute('data-restyle');
+          const res = setLandmarkStyle(progress, landmark.id, styleId);
+          if (res.ok) {
+            progress = res.progress;
+            saveProgress(progress, localStorage);
+            sanctuaryRenderer.triggerRestoreBurst(landmark.id);
+            audio.playClick();
+            modalOverlay.querySelectorAll('[data-restyle]').forEach(b => b.classList.remove('is-selected'));
+            btn.classList.add('is-selected');
+          }
+        });
+      });
+    } else {
+      showTasksModal();
+    }
+  });
+
+  // ─── Resize Handlers ────────────────────────────────────────────────────
+  window.addEventListener('resize', () => {
+    sanctuaryRenderer.resize();
+    boardRenderer.resize();
+  });
+
+  // Initial resize
+  setTimeout(() => {
+    sanctuaryRenderer.resize();
+    boardRenderer.resize();
+  }, 100);
+}
