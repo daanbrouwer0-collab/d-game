@@ -126,6 +126,40 @@ export const GAMES = [
     }
   },
   {
+    id: "d-mine",
+    title: "D-Mine",
+    path: "d-mine/",
+    image: "d-mine/img/D-Mine.png",
+    minPlayers: 1,
+    maxPlayers: 1,
+    blurb: "Bouw en breek blokken in een 3D voxelwereld.",
+    tags: ["voxel", "solo"],
+    rating: 1,
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler" }
+      ]
+    }
+  },
+  {
+    id: "vis-3d",
+    title: "Vis 3D",
+    path: "vis-3d/",
+    image: "vis-3d/img/D-Vis.jpg",
+    minPlayers: 1,
+    maxPlayers: 1,
+    blurb: "Hengelen, magneet en net in een 3D viswater.",
+    tags: ["3d", "solo"],
+    beta: true,
+    singleDevice: {
+      supported: true,
+      playerOptions: [
+        { players: 1, label: "1 speler" }
+      ]
+    }
+  },
+  {
     id: "ganzenbord",
     title: "Ganzenbord",
     path: "ganzenbord/",

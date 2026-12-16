@@ -19,12 +19,14 @@ describe("Catalog singleDevice & p2p helpers", () => {
   it("singleDeviceGames filters beta/gamma by default and returns all when enabled", () => {
     const regular = singleDeviceGames();
     assert.ok(Array.isArray(regular));
-    assert.equal(regular.length, 6);
+    assert.equal(regular.length, 7);
     assert.ok(!regular.some((g) => g.beta || g.gamma));
+    assert.ok(regular.some((g) => g.id === "d-mine"));
 
     const withBeta = singleDeviceGames({ betaEnabled: true });
-    assert.equal(withBeta.length, 7);
+    assert.equal(withBeta.length, 9);
     assert.ok(withBeta.some((g) => g.id === "ganzenbord"));
+    assert.ok(withBeta.some((g) => g.id === "vis-3d"));
 
     const all = singleDeviceGames({ betaEnabled: true, gammaEnabled: true });
     assert.equal(all.length, GAMES.length);

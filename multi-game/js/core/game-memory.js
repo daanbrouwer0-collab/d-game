@@ -30,6 +30,14 @@ export const GAME_STORAGE_RULES = Object.freeze({
     exact: [],
     prefixes: ["game:DTowerDefense:", "dgame.tower-defense."],
   },
+  "d-mine": {
+    exact: [],
+    prefixes: ["dgame.d-mine."],
+  },
+  "vis-3d": {
+    exact: [],
+    prefixes: ["dgame.vis-3d."],
+  },
   robotrun: {
     exact: [
       "dgame-robotrun-sessions",
