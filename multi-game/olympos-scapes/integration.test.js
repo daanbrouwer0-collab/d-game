@@ -23,10 +23,16 @@ import {
   canCompleteTask,
   canBuildTempleStage,
   buildNextTempleStage,
-  setTempleStyle
+  setTempleStyle,
+  getUnplacedStructures,
+  placeStructureOnPlot,
+  upgradePlotStructure,
+  setPlotStyle,
+  movePlotStructure,
+  getSanctuaryWorldProgress
 } from './sanctuary.js';
 
-import { TEMPLE_STAGES } from './mythology.js';
+import { TEMPLE_STAGES, SANCTUARY_PLOTS, BUILDABLE_STRUCTURES } from './mythology.js';
 
 import {
   createBoard,
@@ -306,6 +312,110 @@ describe('Olympos Scapes Integration', () => {
     // Test setLandmarkStyle on unrestored landmark
     const styleResult = setLandmarkStyle(progress, 'temple', 'doric_gold');
     assert.equal(styleResult.ok, false);
+  });
+
+  it('should support free-choice plot placement and multi-stage construction end-to-end', () => {
+    // Start fresh with enough stars for building
+    let progress = createInitialProgress();
+    progress.stars = 20;
+    progress.coins = 1000;
+
+    // Step 1: Place a Temple foundation on a land plot (stage 1)
+    const templeStructure = BUILDABLE_STRUCTURES.find(s => s.id === 'temple');
+    assert.ok(templeStructure, 'Temple structure should exist');
+    assert.equal(templeStructure.plotType, 'land');
+
+    // Find an empty land plot
+    const landPlots = SANCTUARY_PLOTS.filter(p => p.plotType === 'land');
+    assert.ok(landPlots.length >= 3, 'Should have at least 3 land plots');
+
+    const templePlotId = landPlots[0].id;
+    const placeResult = placeStructureOnPlot(progress, templePlotId, 'temple');
+    
+    assert.ok(placeResult.ok, 'Should be able to place temple on land plot');
+    assert.equal(placeResult.stageBuilt, 1);
+    progress = placeResult.progress;
+    
+    // Verify placement
+    assert.ok(progress.placements[templePlotId], 'Temple should be placed');
+    assert.equal(progress.placements[templePlotId].structureId, 'temple');
+    assert.equal(progress.placements[templePlotId].stage, 1);
+    assert.equal(progress.placements[templePlotId].styleId, 'doric_gold');
+
+    // Step 2: Upgrade temple from stage 1 -> 2
+    const upgrade1Result = upgradePlotStructure(progress, templePlotId);
+    assert.ok(upgrade1Result.ok, 'Should upgrade to stage 2');
+    assert.equal(upgrade1Result.stageBuilt, 2);
+    progress = upgrade1Result.progress;
+    assert.equal(progress.placements[templePlotId].stage, 2);
+
+    // Step 3: Upgrade temple from stage 2 -> 3 with style selection
+    const upgrade2Result = upgradePlotStructure(progress, templePlotId, 'aegean_azure');
+    assert.ok(upgrade2Result.ok, 'Should upgrade to stage 3');
+    assert.equal(upgrade2Result.stageBuilt, 3);
+    progress = upgrade2Result.progress;
+    assert.equal(progress.placements[templePlotId].stage, 3);
+    assert.equal(progress.placements[templePlotId].styleId, 'aegean_azure');
+
+    // Step 4: Place a Greek Harbor on a water plot
+    const harborStructure = BUILDABLE_STRUCTURES.find(s => s.id === 'harbor_pier');
+    assert.ok(harborStructure, 'Harbor structure should exist');
+    assert.equal(harborStructure.plotType, 'water');
+
+    const waterPlots = SANCTUARY_PLOTS.filter(p => p.plotType === 'water');
+    assert.ok(waterPlots.length >= 2, 'Should have at least 2 water plots');
+
+    const harborPlotId = waterPlots[0].id;
+    const harborPlaceResult = placeStructureOnPlot(progress, harborPlotId, 'harbor_pier');
+    
+    assert.ok(harborPlaceResult.ok, 'Should be able to place harbor on water plot');
+    progress = harborPlaceResult.progress;
+
+    // Step 5: Place a Trireme boat on another water plot
+    const triremeStructure = BUILDABLE_STRUCTURES.find(s => s.id === 'trireme');
+    assert.ok(triremeStructure, 'Trireme structure should exist');
+
+    const triremePlotId = waterPlots[1].id;
+    const triremePlaceResult = placeStructureOnPlot(progress, triremePlotId, 'trireme');
+    
+    assert.ok(triremePlaceResult.ok, 'Should be able to place trireme on water plot');
+    progress = triremePlaceResult.progress;
+
+    // Step 6: Relocate the boat between water plots (free relocation)
+    const emptyWaterPlotId = waterPlots[2]?.id;
+    if (emptyWaterPlotId) {
+      const moveResult = movePlotStructure(progress, triremePlotId, emptyWaterPlotId);
+      assert.ok(moveResult.ok, 'Should be able to relocate boat to empty water plot');
+      progress = moveResult.progress;
+      
+      // Verify relocation
+      assert.equal(progress.placements[triremePlotId], undefined, 'Boat should be removed from original plot');
+      assert.ok(progress.placements[emptyWaterPlotId], 'Boat should be at new plot');
+      assert.equal(progress.placements[emptyWaterPlotId].structureId, 'trireme');
+    }
+
+    // Step 7: Change style of completed temple
+    const restyleResult = setPlotStyle(progress, templePlotId, 'marble_ivory');
+    assert.ok(restyleResult.ok, 'Should be able to restyle completed temple');
+    progress = restyleResult.progress;
+    assert.equal(progress.placements[templePlotId].styleId, 'marble_ivory');
+
+    // Step 8: Verify world progress tracking
+    const worldProgress = getSanctuaryWorldProgress(progress);
+    assert.ok(worldProgress.builtStages > 0, 'Should have built stages');
+    assert.equal(worldProgress.totalStages, 27, 'Total stages should be 27 (9 structures * 3 stages)');
+    assert.ok(worldProgress.placedCount >= 3, 'Should have at least 3 structures placed');
+
+    // Step 9: Save and reload from mock storage
+    const mockStorage = createMockStorage();
+    saveProgress(progress, mockStorage);
+    
+    const loadedProgress = loadProgress(mockStorage);
+    assert.ok(loadedProgress, 'Should load progress from storage');
+    assert.equal(loadedProgress.placements[templePlotId].structureId, 'temple');
+    assert.equal(loadedProgress.placements[templePlotId].stage, 3);
+    assert.equal(loadedProgress.placements[templePlotId].styleId, 'marble_ivory');
+    assert.ok(loadedProgress.placements[harborPlotId], 'Harbor should persist');
   });
 });
 

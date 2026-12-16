@@ -4,7 +4,8 @@
 import {
   GEMS, POWERUPS, OBSTACLES, STYLES, LANDMARKS, CHAPTERS,
   RENOVATION_TASKS, BOOSTERS, DELPHIC_MAXIMS, TEMPLE_STAGES,
-  getGem, getLandmark, getStyle, getTask, getChapter, getBooster, getTempleStage
+  getGem, getLandmark, getStyle, getTask, getChapter, getBooster, getTempleStage,
+  SANCTUARY_REGIONS, SANCTUARY_PLOTS, BUILDABLE_STRUCTURES, getPlot, getStructure
 } from './mythology.js';
 
 import {
@@ -19,7 +20,9 @@ import {
   recordLevelWin, recordLevelLoss, refillLives, getAvailableTasks,
   canCompleteTask, completeTask, setLandmarkStyle, buyBooster,
   consumeBooster, getSanctuaryCompletionPct, claimDailyBlessing,
-  canBuildTempleStage, buildNextTempleStage, setTempleStyle
+  canBuildTempleStage, buildNextTempleStage, setTempleStyle,
+  getUnplacedStructures, placeStructureOnPlot, upgradePlotStructure,
+  setPlotStyle, movePlotStructure, getSanctuaryWorldProgress
 } from './sanctuary.js';
 
 import { createAudio } from './audio.js';
@@ -122,31 +125,27 @@ export function OlymposScapesUI({ root }) {
       <section class="os-view is-active" data-view-panel="sanctuary">
         <div class="os-sanctuary-canvas-wrap">
           <canvas class="os-sanctuary-canvas"></canvas>
-        </div>
-
-        <div class="os-mentor-banner">
-          <img class="os-mentor-portrait" src="${getMentorPortrait(progress)}" alt="${getMentorName(progress)}" />
-          <div class="os-mentor-content">
-            <div class="os-mentor-name">${getMentorName(progress)}</div>
-            <div class="os-mentor-dialogue">${getMentorDialogue(progress)}</div>
+          
+          <!-- Daedalus Mini-Banner overlay at top -->
+          <div class="os-sanctuary-hud-top">
+            <img class="os-hud-portrait" src="${getMentorPortrait(progress)}" alt="${getMentorName(progress)}" />
+            <div class="os-hud-text">${getMentorDialogue(progress)}</div>
+            <div class="os-hud-progress">${getSanctuaryWorldProgress(progress).pct}%</div>
           </div>
-        </div>
-
-        <div class="os-completion-bar">
-          <div class="os-completion-text">Herbouw: ${getSanctuaryCompletionPct(progress)}% · Hoofdstuk 1</div>
-          <div class="os-progress-track">
-            <div class="os-progress-fill" style="width: ${getSanctuaryCompletionPct(progress)}%"></div>
+          
+          <!-- Region Quick-Jump Pills overlay at bottom -->
+          <div class="os-region-pills">
+            ${SANCTUARY_REGIONS.map(r => `
+              <button type="button" class="os-region-pill${r.id === 'courtyard' ? ' is-active' : ''}" data-region="${r.id}">
+                ${r.icon} ${r.name}
+              </button>
+            `).join('')}
           </div>
         </div>
 
         <div class="os-action-bar">
-          <button type="button" class="os-btn os-btn-secondary" data-action="open-tasks">
-            📋 Taken
-            ${getAvailableTasks(progress).length > 0 && progress.stars >= getAvailableTasks(progress)[0].costStars ? '<span class="os-badge">!</span>' : ''}
-          </button>
-          <button type="button" class="os-btn os-btn-secondary" data-action="open-temple">
-            🏛️ Tempel (${progress.templeStage || 0}/4)
-            ${canBuildTempleStage(progress).ok ? '<span class="os-badge">!</span>' : ''}
+          <button type="button" class="os-btn os-btn-secondary" data-action="open-build-overview">
+            🏗️ Bouwen
           </button>
           <button type="button" class="os-btn os-btn-secondary" data-action="open-shop">
             🛍️ Winkel
@@ -195,6 +194,17 @@ export function OlymposScapesUI({ root }) {
   sanctuaryRenderer = createSanctuaryRenderer(sanctuaryCanvas);
   boardRenderer = createBoardRenderer(boardCanvas);
 
+  // Start camera centered on courtyard region
+  setTimeout(() => {
+    sanctuaryRenderer.scrollToRegion('courtyard');
+  }, 150);
+
+  // ─── Sanctuary Panoramic Panning State ──────────────────────────────────
+  let sanctuaryDragStart = null;
+  let sanctuaryTotalDrag = 0;
+  let sanctuaryVelocity = 0;
+  let inertiaFrame = null;
+
   // ─── Sanctuary Rendering Loop ───────────────────────────────────────────
   function renderSanctuary() {
     sanctuaryRenderer.draw(progress, { previewStyle, previewTempleStyle });
@@ -204,36 +214,20 @@ export function OlymposScapesUI({ root }) {
 
   // ─── Update Resource Bar & Sanctuary Chrome ─────────────────────────────
   function updateSanctuaryChrome() {
-    const pct = getTaskProgressPct(progress);
-    const doneTasks = (progress.completedTasks || []).length;
-    const chNum = getCurrentChapterNum(progress);
-    const compText = root.querySelector('.os-completion-text');
-    if (compText) compText.textContent = `Herbouw: ${pct}% (${doneTasks}/${RENOVATION_TASKS.length}) · Hoofdstuk ${chNum}`;
-    const compFill = root.querySelector('.os-progress-fill');
-    if (compFill) compFill.style.width = `${pct}%`;
-
-    const portrait = root.querySelector('.os-mentor-portrait');
-    if (portrait) {
-      portrait.src = getMentorPortrait(progress);
-      portrait.alt = getMentorName(progress);
+    const worldProgress = getSanctuaryWorldProgress(progress);
+    
+    // Update HUD progress chip
+    const hudProgress = root.querySelector('.os-hud-progress');
+    if (hudProgress) hudProgress.textContent = `${worldProgress.pct}%`;
+    
+    // Update HUD portrait and dialogue
+    const hudPortrait = root.querySelector('.os-hud-portrait');
+    if (hudPortrait) {
+      hudPortrait.src = getMentorPortrait(progress);
+      hudPortrait.alt = getMentorName(progress);
     }
-    const mName = root.querySelector('.os-mentor-name');
-    if (mName) mName.textContent = getMentorName(progress);
-    const mDlg = root.querySelector('.os-mentor-dialogue');
-    if (mDlg) mDlg.textContent = getMentorDialogue(progress);
-
-    const tasksBtn = root.querySelector('[data-action="open-tasks"]');
-    if (tasksBtn) {
-      const avail = getAvailableTasks(progress);
-      const canDoNext = avail.length > 0 && progress.stars >= avail[0].costStars;
-      tasksBtn.innerHTML = `📋 Taken${canDoNext ? ' <span class="os-badge">!</span>' : ''}`;
-    }
-
-    const templeBtn = root.querySelector('[data-action="open-temple"]');
-    if (templeBtn) {
-      const canBuild = canBuildTempleStage(progress).ok;
-      templeBtn.innerHTML = `🏛️ Tempel (${progress.templeStage || 0}/4)${canBuild ? ' <span class="os-badge">!</span>' : ''}`;
-    }
+    const hudText = root.querySelector('.os-hud-text');
+    if (hudText) hudText.textContent = getMentorDialogue(progress);
 
     const playBtn = root.querySelector('[data-action="play-level"]');
     if (playBtn) playBtn.textContent = `▶ Level ${progress.currentLevel}`;
@@ -1001,6 +995,262 @@ export function OlymposScapesUI({ root }) {
     });
   }
 
+  // ─── Show Plot Modal (Free-Choice Building) ─────────────────────────────
+  function showPlotModal(plot) {
+    const placement = progress.placements?.[plot.id];
+    
+    if (!placement) {
+      // Empty plot - show unplaced structures matching plot type
+      const unplaced = getUnplacedStructures(progress, plot.plotType);
+      
+      let cardsHtml = '';
+      if (unplaced.length === 0) {
+        cardsHtml = '<p>Alle structuren voor dit type plek zijn al gebouwd!</p>';
+      } else {
+        cardsHtml = unplaced.map(structure => {
+          const stage1 = structure.stages[0];
+          const canAfford = progress.stars >= stage1.costStars;
+          
+          return `
+            <div class="os-task-card">
+              <div class="os-task-title">${structure.icon} ${structure.name}</div>
+              <div class="os-task-meta">
+                <span>Stap 1: ${stage1.title}</span>
+                <span>⭐ ${stage1.costStars} ster</span>
+              </div>
+              <button type="button" class="os-btn os-btn-primary" data-place-structure="${structure.id}" ${canAfford ? '' : 'disabled'}>
+                🔨 Bouw Fundering
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+      
+      modalOverlay.innerHTML = `
+        <div class="os-modal">
+          <h2 class="os-modal-title">🏗️ ${plot.name}</h2>
+          <div class="os-modal-body">
+            <p>Kies een structuur om te bouwen op deze ${plot.plotType === 'water' ? 'waterplek' : 'landplek'}:</p>
+            ${cardsHtml}
+          </div>
+          <div class="os-modal-actions">
+            <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Sluiten</button>
+          </div>
+        </div>
+      `;
+      modalOverlay.hidden = false;
+      
+      // Place structure handlers
+      modalOverlay.querySelectorAll('[data-place-structure]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const structureId = btn.getAttribute('data-place-structure');
+          const result = placeStructureOnPlot(progress, plot.id, structureId);
+          
+          if (result.ok) {
+            progress = result.progress;
+            saveProgress(progress, localStorage);
+            sanctuaryRenderer.triggerPlotBurst(plot.id);
+            audio.playTempleBuild(1);
+            updateResources();
+            modalOverlay.hidden = true;
+          }
+        });
+      });
+      
+    } else if (placement.stage < 3) {
+      // Partially built - show upgrade options
+      const structure = getStructure(placement.structureId);
+      const nextStageSpec = structure.stages[placement.stage];
+      const canAfford = progress.stars >= nextStageSpec.costStars;
+      
+      let styleHtml = '';
+      if (placement.stage === 2) {
+        // Stage 3 grants style choice
+        styleHtml = `
+          <div class="os-style-picker" style="margin-top: 1rem;">
+            ${STYLES.map(s => `
+              <button type="button" class="os-style-btn${s.id === placement.styleId ? ' is-selected' : ''}" data-plot-style="${s.id}">
+                <div class="os-style-swatch" style="background: ${s.color}"></div>
+                <div>${s.name}</div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      }
+      
+      modalOverlay.innerHTML = `
+        <div class="os-modal">
+          <h2 class="os-modal-title">${structure.icon} ${structure.name}</h2>
+          <div class="os-modal-body">
+            <div class="os-temple-steps">
+              ${[1, 2, 3].map(s => {
+                const isDone = placement.stage >= s;
+                const isCurrent = placement.stage + 1 === s && canAfford;
+                return `
+                  <div class="os-temple-step ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}">
+                    <div class="os-temple-step-icon">${isDone ? '✓' : s}</div>
+                    <div class="os-temple-step-label">${s === 1 ? 'Fundering' : s === 2 ? 'Opbouw' : 'Voltooien'}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <div class="os-task-card">
+              <div class="os-task-title">Stap ${placement.stage + 1}: ${nextStageSpec.title}</div>
+              <div class="os-task-meta">
+                <span>Kost: ⭐ ${nextStageSpec.costStars} ster</span>
+                <span>Beloning: 🪙 ${nextStageSpec.rewardCoins}</span>
+              </div>
+            </div>
+            ${styleHtml}
+          </div>
+          <div class="os-modal-actions">
+            <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Sluiten</button>
+            <button type="button" class="os-modal-btn os-modal-btn-primary" data-upgrade-plot ${canAfford ? '' : 'disabled'}>
+              ✨ Bouw Stap ${placement.stage + 1}
+            </button>
+          </div>
+        </div>
+      `;
+      modalOverlay.hidden = false;
+      
+      // Track selected style for stage 3
+      let selectedStyle = placement.styleId || 'doric_gold';
+      modalOverlay.querySelectorAll('[data-plot-style]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          modalOverlay.querySelectorAll('[data-plot-style]').forEach(b => b.classList.remove('is-selected'));
+          btn.classList.add('is-selected');
+          selectedStyle = btn.getAttribute('data-plot-style');
+        });
+      });
+      
+      // Upgrade handler
+      const upgradeBtn = modalOverlay.querySelector('[data-upgrade-plot]');
+      if (upgradeBtn) {
+        upgradeBtn.addEventListener('click', () => {
+          const result = upgradePlotStructure(progress, plot.id, selectedStyle);
+          
+          if (result.ok) {
+            progress = result.progress;
+            saveProgress(progress, localStorage);
+            sanctuaryRenderer.triggerPlotBurst(plot.id);
+            audio.playTempleBuild(result.stageBuilt);
+            updateResources();
+            modalOverlay.hidden = true;
+          }
+        });
+      }
+      
+    } else {
+      // Completed (stage 3) - show style switcher and relocate option
+      const structure = getStructure(placement.structureId);
+      
+      modalOverlay.innerHTML = `
+        <div class="os-modal">
+          <h2 class="os-modal-title">${structure.icon} ${structure.name}</h2>
+          <div class="os-modal-body">
+            <p>Deze structuur is volledig voltooid! Kies een bouwstijl:</p>
+            <div class="os-style-picker">
+              ${STYLES.map(s => `
+                <button type="button" class="os-style-btn${s.id === placement.styleId ? ' is-selected' : ''}" data-plot-style="${s.id}">
+                  <div class="os-style-swatch" style="background: ${s.color}"></div>
+                  <div>${s.name}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="os-modal-actions">
+            <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Sluiten</button>
+          </div>
+        </div>
+      `;
+      modalOverlay.hidden = false;
+      
+      // Style switcher handlers
+      modalOverlay.querySelectorAll('[data-plot-style]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const styleId = btn.getAttribute('data-plot-style');
+          const result = setPlotStyle(progress, plot.id, styleId);
+          
+          if (result.ok) {
+            progress = result.progress;
+            saveProgress(progress, localStorage);
+            sanctuaryRenderer.triggerPlotBurst(plot.id);
+            audio.playClick();
+            modalOverlay.querySelectorAll('[data-plot-style]').forEach(b => b.classList.remove('is-selected'));
+            btn.classList.add('is-selected');
+          }
+        });
+      });
+    }
+  }
+
+  // ─── Show Build Overview Modal ──────────────────────────────────────────
+  function showBuildOverviewModal() {
+    const worldProgress = getSanctuaryWorldProgress(progress);
+    
+    let structuresHtml = BUILDABLE_STRUCTURES.map(structure => {
+      // Find if this structure is placed and on which plot
+      let placedPlotId = null;
+      let placement = null;
+      
+      for (const [plotId, entry] of Object.entries(progress.placements || {})) {
+        if (entry.structureId === structure.id) {
+          placedPlotId = plotId;
+          placement = entry;
+          break;
+        }
+      }
+      
+      const plot = placedPlotId ? getPlot(placedPlotId) : null;
+      const statusText = placement ? `Stage ${placement.stage}/3` : 'Niet gebouwd';
+      
+      return `
+        <div class="os-task-card">
+          <div class="os-task-title">${structure.icon} ${structure.name}</div>
+          <div class="os-task-meta">
+            <span>${structure.god}</span>
+            <span>${statusText}</span>
+          </div>
+          ${plot ? `
+            <button type="button" class="os-btn os-btn-secondary" data-view-plot="${plot.id}">
+              📍 Bekijk plek
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+    
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">🏗️ Bouwoverzicht</h2>
+        <div class="os-modal-body">
+          <div class="os-completion-text" style="margin-bottom: 1rem;">
+            Voortgang: ${worldProgress.builtStages}/${worldProgress.totalStages} stappen (${worldProgress.pct}%)
+          </div>
+          ${structuresHtml}
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Sluiten</button>
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+    
+    // View plot handlers - pan to the plot
+    modalOverlay.querySelectorAll('[data-view-plot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const plotId = btn.getAttribute('data-view-plot');
+        const plot = getPlot(plotId);
+        
+        if (plot) {
+          // Scroll to the region containing this plot
+          sanctuaryRenderer.scrollToRegion(plot.region);
+          modalOverlay.hidden = true;
+        }
+      });
+    });
+  }
+
   // ─── Global Click Handlers ──────────────────────────────────────────────
   appEl.addEventListener('click', (e) => {
     const target = e.target.closest('[data-action]');
@@ -1024,6 +1274,10 @@ export function OlymposScapesUI({ root }) {
 
       case 'open-shop':
         showShopModal();
+        break;
+
+      case 'open-build-overview':
+        showBuildOverviewModal();
         break;
 
       case 'play-level':
@@ -1154,6 +1408,110 @@ export function OlymposScapesUI({ root }) {
     } else {
       showTasksModal();
     }
+  });
+
+  // ─── Sanctuary Canvas Panoramic Panning with Inertia ────────────────────
+  sanctuaryCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sanctuaryCanvas.setPointerCapture?.(e.pointerId);
+    
+    const rect = sanctuaryCanvas.getBoundingClientRect();
+    sanctuaryDragStart = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      localX: e.clientX - rect.left,
+      localY: e.clientY - rect.top,
+      time: Date.now()
+    };
+    sanctuaryTotalDrag = 0;
+    sanctuaryVelocity = 0;
+    
+    if (inertiaFrame) {
+      cancelAnimationFrame(inertiaFrame);
+      inertiaFrame = null;
+    }
+  });
+
+  sanctuaryCanvas.addEventListener('pointermove', (e) => {
+    if (!sanctuaryDragStart) return;
+    
+    e.preventDefault();
+    const dx = e.clientX - sanctuaryDragStart.clientX;
+    sanctuaryTotalDrag += Math.abs(dx);
+    
+    // Once dragged >= 8px, pan horizontally
+    if (sanctuaryTotalDrag >= 8) {
+      sanctuaryRenderer.panBy(-dx);
+      
+      // Record velocity for inertia
+      const now = Date.now();
+      const dt = now - sanctuaryDragStart.time;
+      if (dt > 0) {
+        sanctuaryVelocity = -dx / dt * 16; // pixels per frame at 60fps
+      }
+      
+      sanctuaryDragStart.clientX = e.clientX;
+      sanctuaryDragStart.clientY = e.clientY;
+      sanctuaryDragStart.time = now;
+    }
+  });
+
+  sanctuaryCanvas.addEventListener('pointerup', (e) => {
+    if (!sanctuaryDragStart) return;
+    
+    // If total drag < 8px, treat as clean tap -> hit test plot
+    if (sanctuaryTotalDrag < 8) {
+      const rect = sanctuaryCanvas.getBoundingClientRect();
+      const localX = e.clientX - rect.left;
+      const localY = e.clientY - rect.top;
+      
+      const plot = sanctuaryRenderer.hitTestPlot(localX, localY);
+      if (plot) {
+        showPlotModal(plot);
+      }
+    } else {
+      // Start inertia coasting
+      startSanctuaryInertia();
+    }
+    
+    sanctuaryDragStart = null;
+  });
+
+  sanctuaryCanvas.addEventListener('pointercancel', () => {
+    sanctuaryDragStart = null;
+    if (inertiaFrame) {
+      cancelAnimationFrame(inertiaFrame);
+      inertiaFrame = null;
+    }
+  });
+
+  function startSanctuaryInertia() {
+    if (Math.abs(sanctuaryVelocity) < 0.5) return;
+    
+    function coast() {
+      sanctuaryRenderer.panBy(sanctuaryVelocity);
+      sanctuaryVelocity *= 0.92; // friction
+      
+      if (Math.abs(sanctuaryVelocity) >= 0.5) {
+        inertiaFrame = requestAnimationFrame(coast);
+      } else {
+        inertiaFrame = null;
+      }
+    }
+    
+    coast();
+  }
+
+  // ─── Region Quick-Jump Pill Handlers ────────────────────────────────────
+  root.querySelectorAll('.os-region-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      const regionId = pill.getAttribute('data-region');
+      sanctuaryRenderer.scrollToRegion(regionId);
+      
+      // Update active state
+      root.querySelectorAll('.os-region-pill').forEach(p => p.classList.remove('is-active'));
+      pill.classList.add('is-active');
+    });
   });
 
   // ─── Resize Handlers ────────────────────────────────────────────────────
