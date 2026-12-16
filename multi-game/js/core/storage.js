@@ -12,6 +12,7 @@ import {
   removeRecent,
   pushRecent,
 } from "../p2p/room-memory.js";
+import { clearAllGamesMemory } from "./game-memory.js";
 
 const NAME_KEY = "dgame.displayName";
 const CHARACTER_KEY = "dgame.character";
@@ -320,6 +321,7 @@ export function clearAllSandboxData() {
   clearAllRecentRooms();
   clearEventLogs();
   clearActiveRoom();
+  clearAllGamesMemory();
   try {
     localStorage.removeItem(NAME_KEY);
     localStorage.removeItem(CHARACTER_KEY);
