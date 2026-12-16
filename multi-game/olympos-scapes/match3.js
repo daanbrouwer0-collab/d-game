@@ -279,7 +279,7 @@ export function shuffleBoard(state) {
   for (let r = 0; r < state.rows; r++) {
     for (let c = 0; c < state.cols; c++) {
       const cell = state.grid[r][c];
-      if (!cell.blocked && cell.crateHp === 0 && !cell.relic) {
+      if (!cell.blocked && cell.crateHp === 0 && !cell.relic && !cell.powerup && !cell.vines && cell.gem) {
         movable.push(cell);
       }
     }
@@ -867,27 +867,30 @@ function applyGravity(state) {
     let writeRow = state.rows - 1;
     for (let r = state.rows - 1; r >= 0; r--) {
       const cell = state.grid[r][c];
-      if (cell.blocked) {
-        // Reset write pointer to above this blocked cell.
+      if (cell.blocked || cell.crateHp > 0 || cell.vines) {
         writeRow = r - 1;
         continue;
       }
-      if (cell.crateHp > 0 || cell.relic) {
-        // These don't fall, but they block falling above them.
-        writeRow = r - 1;
-        continue;
-      }
-      if (cell.gem || cell.powerup) {
-        // Find the next empty cell below.
-        const target = state.grid[writeRow][c];
-        if (!target.blocked && target.crateHp === 0 && !target.relic && !target.gem && !target.powerup) {
+      if (cell.gem || cell.powerup || cell.relic) {
+        while (
+          writeRow > r &&
+          (state.grid[writeRow][c].blocked ||
+            state.grid[writeRow][c].crateHp > 0 ||
+            state.grid[writeRow][c].vines)
+        ) {
+          writeRow--;
+        }
+        if (writeRow !== r) {
+          const target = state.grid[writeRow][c];
           target.gem = cell.gem;
           target.powerup = cell.powerup;
+          target.relic = cell.relic;
           cell.gem = null;
           cell.powerup = null;
+          cell.relic = false;
         }
+        writeRow--;
       }
-      writeRow--;
     }
   }
 }
@@ -970,17 +973,26 @@ export function useBooster(state, boosterId, target = null) {
     return { ok: false, reason: 'game_over', events: [], status: state.status };
   }
 
+  state.events = [];
+
   switch (boosterId) {
     case 'hammer':
       if (!target || typeof target.row !== 'number' || typeof target.col !== 'number') {
+        return { ok: false, reason: 'invalid_target', events: [], status: state.status };
+      }
+      if (target.row < 0 || target.row >= state.rows || target.col < 0 || target.col >= state.cols) {
         return { ok: false, reason: 'invalid_target', events: [], status: state.status };
       }
       const cell = state.grid[target.row][target.col];
       if (cell.blocked) {
         return { ok: false, reason: 'blocked', events: [], status: state.status };
       }
-      // Damage crate/vines/marble or clear gem.
+      // Damage crate/vines/marble or clear gem (and count gem goal if applicable).
+      if (cell.gem && cell.crateHp === 0 && !cell.vines) {
+        updateGemGoal(state, cell.gem);
+      }
       hitCell(state, target.row, target.col);
+      state.events.push({ type: 'explosion', row: target.row, col: target.col, radius: 1 });
       applyGravity(state);
       refillBoard(state);
       checkRelicCollection(state);

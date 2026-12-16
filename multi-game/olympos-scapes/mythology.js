@@ -182,7 +182,7 @@ export const RENOVATION_TASKS = [
     costStars: 1,
     grantsChoice: false,
     mentor: 'daedalus',
-    dialogueBefore: 'Welkom, young mortel. De poort van Athene is verzakt onder puin en wildgroei. Breng eerst orde aan in het chaos — dan volgt de schoonheid.',
+    dialogueBefore: 'Welkom, jonge sterveling! De poort van Athene is verzakt onder puin en wildgroei. Breng eerst orde in de chaos — dan volgt de schoonheid.',
     dialogueAfter: 'Goed gedaan! Het pad is weer vrij. Nu kan de poort haar oude majesteit herpakken.',
     rewardCoins: 30
   },
@@ -210,7 +210,7 @@ export const RENOVATION_TASKS = [
     costStars: 1,
     grantsChoice: false,
     mentor: 'daedalus',
-    dialogueBefore: 'De fontein van Poseidon is verstopt met modder en algen. Ruim het op — water dat niet stroomt, roestt.',
+    dialogueBefore: 'De fontein van Poseidon is verstopt met modder en algen. Ruim hem op — stilstaand water verliest zijn kracht.',
     dialogueAfter: 'De bron is weer open! Je hoort het water al fluisteren naar de oude bakken.',
     rewardCoins: 30
   },
@@ -234,12 +234,12 @@ export const RENOVATION_TASKS = [
     chapter: 2,
     landmarkId: 'olive_grove',
     stageGranted: 1,
-    title: 'Kapp de Olijfgaard Vrij',
+    title: 'Kap de Olijfgaard Vrij',
     costStars: 1,
     grantsChoice: false,
     mentor: 'athena',
-    dialogueBefore: 'De heilige olijfbomen van Demeter verdragen zich wild. Snij de overwoekerende takken weg met doorzicht en geduld.',
-    dialogueAfter: 'De bomen ademen weer vrij. Demeter zult hen danken — en ik ook.',
+    dialogueBefore: 'De heilige olijfbomen van Demeter zijn overwoekerd. Snoei de wilde takken weg met inzicht en geduld.',
+    dialogueAfter: 'De bomen ademen weer vrij. Demeter zal je danken — en ik ook.',
     rewardCoins: 45
   },
   {
@@ -252,7 +252,7 @@ export const RENOVATION_TASKS = [
     costStars: 1,
     grantsChoice: true,
     mentor: 'athena',
-    dialogueBefore: 'Een heiligegaard verdient een waardige omgeving. Kies een stijl die past bij wijsheid en overvloed.',
+    dialogueBefore: 'Een heilige gaard verdient een waardige omgeving. Kies een stijl die past bij wijsheid en overvloed.',
     dialogueAfter: 'De olijfgaard staat er weer als een kroon op de helling. Wijsheid groeit hier weer.',
     rewardCoins: 55
   },
@@ -295,7 +295,7 @@ export const RENOVATION_TASKS = [
     grantsChoice: false,
     mentor: 'daedalus',
     dialogueBefore: 'Het amfitheater van Dionysus is ingestort onder puin en wijnranken. Maar zelf de beste architect kan niet bouwen op rommel.',
-    dialogueAfter: 'De trappen staan weer vrij. Ik hoor al het gejoel van-maskerade door de kolonnaden.',
+    dialogueAfter: 'De trappen staan weer vrij. Ik hoor het feestgedruis al door de kolonnaden klinken.',
     rewardCoins: 60
   },
   {

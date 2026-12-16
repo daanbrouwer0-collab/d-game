@@ -56,7 +56,19 @@ function getMentorDialogue(progress) {
   if (tasks.length > 0) {
     return tasks[0].dialogueBefore;
   }
-  return 'Het heiligdom wacht op jouw herstel, mortel.';
+  return 'Het hele heiligdom straalt weer in volle glorie, meesterbouwer!';
+}
+
+function getCurrentChapterNum(progress) {
+  const tasks = getAvailableTasks(progress);
+  if (tasks.length > 0) return tasks[0].chapter;
+  return CHAPTERS[CHAPTERS.length - 1]?.id || 3;
+}
+
+function getTaskProgressPct(progress) {
+  const total = RENOVATION_TASKS.length || 12;
+  const done = (progress.completedTasks || []).length;
+  return Math.min(100, Math.round((done / total) * 100));
 }
 
 export function OlymposScapesUI({ root }) {
@@ -70,6 +82,8 @@ export function OlymposScapesUI({ root }) {
   let sanctuaryRenderer = null;
   let selectedCell = null;
   let armedBooster = null;
+  let activeHint = null;
+  let previewStyle = null;
   let hintTimer = null;
   let animFrame = null;
 
@@ -173,17 +187,49 @@ export function OlymposScapesUI({ root }) {
 
   // ─── Sanctuary Rendering Loop ───────────────────────────────────────────
   function renderSanctuary() {
-    sanctuaryRenderer.draw(progress, {});
+    sanctuaryRenderer.draw(progress, { previewStyle });
     animFrame = requestAnimationFrame(renderSanctuary);
   }
   renderSanctuary();
 
-  // ─── Update Resource Bar ────────────────────────────────────────────────
+  // ─── Update Resource Bar & Sanctuary Chrome ─────────────────────────────
+  function updateSanctuaryChrome() {
+    const pct = getTaskProgressPct(progress);
+    const doneTasks = (progress.completedTasks || []).length;
+    const chNum = getCurrentChapterNum(progress);
+    const compText = root.querySelector('.os-completion-text');
+    if (compText) compText.textContent = `Herbouw: ${pct}% (${doneTasks}/${RENOVATION_TASKS.length}) · Hoofdstuk ${chNum}`;
+    const compFill = root.querySelector('.os-progress-fill');
+    if (compFill) compFill.style.width = `${pct}%`;
+
+    const portrait = root.querySelector('.os-mentor-portrait');
+    if (portrait) {
+      portrait.src = getMentorPortrait(progress);
+      portrait.alt = getMentorName(progress);
+    }
+    const mName = root.querySelector('.os-mentor-name');
+    if (mName) mName.textContent = getMentorName(progress);
+    const mDlg = root.querySelector('.os-mentor-dialogue');
+    if (mDlg) mDlg.textContent = getMentorDialogue(progress);
+
+    const tasksBtn = root.querySelector('[data-action="open-tasks"]');
+    if (tasksBtn) {
+      const avail = getAvailableTasks(progress);
+      const canDoNext = avail.length > 0 && progress.stars >= avail[0].costStars;
+      tasksBtn.innerHTML = `📋 Taken${canDoNext ? ' <span class="os-badge">!</span>' : ''}`;
+    }
+
+    const playBtn = root.querySelector('[data-action="play-level"]');
+    if (playBtn) playBtn.textContent = `▶ Level ${progress.currentLevel}`;
+  }
+
   function updateResources() {
     root.querySelector('[data-res="stars"]').textContent = progress.stars;
     root.querySelector('[data-res="coins"]').textContent = progress.coins;
     root.querySelector('[data-res="lives"]').textContent = `${progress.lives}/${progress.maxLives}`;
+    updateSanctuaryChrome();
   }
+  updateSanctuaryChrome();
 
   // ─── Switch View ────────────────────────────────────────────────────────
   function switchView(view) {
@@ -229,7 +275,11 @@ export function OlymposScapesUI({ root }) {
 
     function loop() {
       if (!boardState || currentView !== 'puzzle') return;
-      boardRenderer.draw(boardState, {});
+      boardRenderer.draw(boardState, {
+        selected: selectedCell,
+        activeBooster: armedBooster,
+        hint: activeHint,
+      });
       animFrame = requestAnimationFrame(loop);
     }
     loop();
@@ -368,25 +418,31 @@ export function OlymposScapesUI({ root }) {
     const result = useBooster(boardState, 'hammer', { row, col });
     if (!result.ok) return;
 
-    consumeBooster(progress, 'hammer');
+    const consumed = consumeBooster(progress, 'hammer');
+    if (consumed.ok) progress = consumed.progress;
     saveProgress(progress, localStorage);
-    updateResources();
-    updateBoosterCounts();
     armedBooster = null;
+    activeHint = null;
+    root.querySelectorAll('.os-booster-btn').forEach(b => b.classList.remove('is-armed'));
+    updateResources();
+    updateGoalsBar();
+    updateBoosterCounts();
 
     boardRenderer.triggerEvents(result.events);
     playEventSounds(result.events);
+
+    if (boardState.status === 'won') {
+      setTimeout(() => showVictoryModal(), 500);
+    }
   }
 
   // ─── Hint Timer ─────────────────────────────────────────────────────────
   function resetHintTimer() {
+    activeHint = null;
     if (hintTimer) clearTimeout(hintTimer);
     hintTimer = setTimeout(() => {
       if (!boardState || boardState.status !== 'playing') return;
-      const hint = findHint(boardState);
-      if (hint) {
-        // Could add visual hint pulse here
-      }
+      activeHint = findHint(boardState);
     }, 4000);
   }
 
@@ -495,12 +551,12 @@ export function OlymposScapesUI({ root }) {
 
     modalOverlay.innerHTML = `
       <div class="os-modal">
-        <h2 class="os-modal-title">Hertest Taak</h2>
+        <h2 class="os-modal-title">Herstel Taak</h2>
         <div class="os-modal-body">
           <div class="os-task-card">
             <div class="os-task-title">${task.title}</div>
             <div class="os-task-meta">
-              <span>⭐ ${task.costStars} sterren</span>
+              <span>⭐ ${task.costStars} ${task.costStars === 1 ? 'ster' : 'sterren'}</span>
               <span>🪙 ${task.rewardCoins} drachmen</span>
             </div>
             <div class="os-task-dialogue">${task.dialogueBefore}</div>
@@ -517,13 +573,17 @@ export function OlymposScapesUI({ root }) {
     `;
     modalOverlay.hidden = false;
 
-    // Style selection handler
-    let selectedStyle = null;
+    // Style selection handler with live preview on sanctuary
+    let selectedStyle = task.grantsChoice ? 'doric_gold' : null;
+    if (task.grantsChoice) {
+      previewStyle = { landmarkId: task.landmarkId, styleId: selectedStyle };
+    }
     modalOverlay.querySelectorAll('.os-style-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         modalOverlay.querySelectorAll('.os-style-btn').forEach(b => b.classList.remove('is-selected'));
         btn.classList.add('is-selected');
         selectedStyle = btn.getAttribute('data-style');
+        previewStyle = { landmarkId: task.landmarkId, styleId: selectedStyle };
       });
     });
 
@@ -534,6 +594,7 @@ export function OlymposScapesUI({ root }) {
         const result = completeTask(progress, task.id, selectedStyle);
         if (result.ok) {
           progress = result.progress;
+          previewStyle = null;
           saveProgress(progress, localStorage);
           updateResources();
 
@@ -666,6 +727,7 @@ export function OlymposScapesUI({ root }) {
         break;
 
       case 'modal-close':
+        previewStyle = null;
         modalOverlay.hidden = true;
         break;
 
@@ -700,13 +762,19 @@ export function OlymposScapesUI({ root }) {
         // Use immediately
         const result = useBooster(boardState, boosterId);
         if (result.ok) {
-          consumeBooster(progress, boosterId);
+          const consumed = consumeBooster(progress, boosterId);
+          if (consumed.ok) progress = consumed.progress;
           saveProgress(progress, localStorage);
+          activeHint = null;
           updateResources();
+          updateGoalsBar();
           updateBoosterCounts();
 
           boardRenderer.triggerEvents(result.events);
           playEventSounds(result.events);
+          if (boardState.status === 'won') {
+            setTimeout(() => showVictoryModal(), 500);
+          }
         }
       }
     });
@@ -719,8 +787,46 @@ export function OlymposScapesUI({ root }) {
     const y = e.clientY - rect.top;
 
     const landmark = sanctuaryRenderer.hitTestLandmark(x, y);
-    if (landmark) {
-      // Could show landmark info or style picker here
+    if (!landmark) return;
+    const stage = progress.landmarkStage?.[landmark.id] || 0;
+    if (stage >= 2) {
+      const currentStyle = progress.landmarkStyles?.[landmark.id] || 'doric_gold';
+      modalOverlay.innerHTML = `
+        <div class="os-modal">
+          <h2 class="os-modal-title">🎨 ${landmark.name}</h2>
+          <div class="os-modal-body">
+            <p>${landmark.description}</p>
+            <div class="os-style-picker">
+              ${STYLES.map(s => `
+                <button type="button" class="os-style-btn${s.id === currentStyle ? ' is-selected' : ''}" data-restyle="${s.id}">
+                  <div class="os-style-swatch" style="background: ${s.color}"></div>
+                  <div>${s.name}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="os-modal-actions">
+            <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Klaar</button>
+          </div>
+        </div>
+      `;
+      modalOverlay.hidden = false;
+      modalOverlay.querySelectorAll('[data-restyle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const styleId = btn.getAttribute('data-restyle');
+          const res = setLandmarkStyle(progress, landmark.id, styleId);
+          if (res.ok) {
+            progress = res.progress;
+            saveProgress(progress, localStorage);
+            sanctuaryRenderer.triggerRestoreBurst(landmark.id);
+            audio.playClick();
+            modalOverlay.querySelectorAll('[data-restyle]').forEach(b => b.classList.remove('is-selected'));
+            btn.classList.add('is-selected');
+          }
+        });
+      });
+    } else {
+      showTasksModal();
     }
   });
 
