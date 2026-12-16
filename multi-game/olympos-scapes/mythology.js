@@ -1,0 +1,410 @@
+// multi-game/olympos-scapes/mythology.js
+// Olympos Scapes — mythology data: gems, power-ups, obstacles, styles, landmarks, chapters, tasks & helpers.
+
+export const GEMS = [
+  { id: 'zeus', name: 'Bliksem', god: 'Zeus', color: '#f6c945', accent: '#fff2a6', symbol: '⚡' },
+  { id: 'poseidon', name: 'Drietand', god: 'Poseidon', color: '#38b6ff', accent: '#b3e5ff', symbol: '🔱' },
+  { id: 'athena', name: 'Olijfblad', god: 'Athena', color: '#43c778', accent: '#b8f5cf', symbol: '🌿' },
+  { id: 'apollo', name: 'Zonnemunt', god: 'Apollo', color: '#ff8c42', accent: '#ffd5ad', symbol: '☀️' },
+  { id: 'dionysus', name: 'Amfora', god: 'Dionysus', color: '#c864ff', accent: '#ecc4ff', symbol: '🏺' },
+  { id: 'artemis', name: 'Maanuil', god: 'Artemis', color: '#ff5c8a', accent: '#ffc2d4', symbol: '🦉' }
+];
+
+export const POWERUPS = {
+  zeus_bolt_h: {
+    id: 'zeus_bolt_h',
+    name: 'Bliksemschicht',
+    god: 'Zeus',
+    description: 'Een lichtsnel bliksemstraal die de hele rij verwoest.'
+  },
+  zeus_bolt_v: {
+    id: 'zeus_bolt_v',
+    name: 'Bliksemschicht',
+    god: 'Zeus',
+    description: 'Een lichtsnel bliksemstraal die de hele kolom verwoest.'
+  },
+  hephaestus_bomb: {
+    id: 'hephaestus_bomb',
+    name: 'Smedesbom van Hephaestus',
+    god: 'Hephaestus',
+    description: 'Een explosieve bom die alles in de omgeving doet springen.'
+  },
+  artemis_arrow: {
+    id: 'artemis_arrow',
+    name: 'Maanpijl van Artemis',
+    god: 'Artemis',
+    description: 'Een scherpzinnige pijl die twee doelen op het bord raakt.'
+  },
+  apollo_sun: {
+    id: 'apollo_sun',
+    name: 'Zonnestraal van Apollo',
+    god: 'Apollo',
+    description: 'Verdampt alle edelstenen van één kleur met heilig zonnelicht.'
+  }
+};
+
+export const OBSTACLES = {
+  crate: {
+    id: 'crate',
+    name: 'Olijfkist',
+    description: 'Een oude kist vol puin. Maak er edelstenen naast om hem te breken.'
+  },
+  vines: {
+    id: 'vines',
+    name: 'Wilde Ranken',
+    description: 'Betwaaierde ranken die de heilige stenen bedekken. Match ze weg om te ontraden.'
+  },
+  marble_floor: {
+    id: 'marble_floor',
+    name: 'Marmeren Plaat',
+    description: 'Een vergulde marmeren vloerplaat. Reinig hem met matches erop.'
+  },
+  relic: {
+    id: 'relic',
+    name: 'Heilig Reliek',
+    description: 'Laat het heilige reliek naar de onderkant van het bord glijden om het te verzamelen.'
+  }
+};
+
+export const STYLES = [
+  {
+    id: 'doric_gold',
+    name: 'Dorisch Goud',
+    order: 'dorisch',
+    color: '#e8b84b',
+    accent: '#fff3c9',
+    description: 'Stevige zuilen en warm goudkleurig zandsteen, zoals de tempel van Zeus te Olympia.'
+  },
+  {
+    id: 'aegean_azure',
+    name: 'Egeïsch Azuur',
+    order: 'ionisch',
+    color: '#38b6ff',
+    accent: '#d9f2ff',
+    description: 'Witte muren en azurblonde zeeën, vol Ionische kronkelingen en mariene mozaïeken.'
+  },
+  {
+    id: 'marble_ivory',
+    name: 'Korinthisch Ivoor',
+    order: 'korinthisch',
+    color: '#f2e7d5',
+    accent: '#ffffff',
+    description: 'Verfilmd acanthusloof en parelwit Pentelisch marmer, weelderig en licht.'
+  }
+];
+
+export const LANDMARKS = [
+  {
+    id: 'gate',
+    name: 'Poort van Athene',
+    god: 'Athena',
+    chapter: 1,
+    zone: { x: 0.22, y: 0.80, rx: 0.21, ry: 0.16 },
+    description: 'De oude poort van het heiligdom, verzakt onder puin en wildgroei.'
+  },
+  {
+    id: 'fountain',
+    name: 'Fontein van Poseidon',
+    god: 'Poseidon',
+    chapter: 1,
+    zone: { x: 0.27, y: 0.57, rx: 0.18, ry: 0.14 },
+    description: 'Een verzwegen bron die ooit zoet water schonk aan pelgrims.'
+  },
+  {
+    id: 'olive_grove',
+    name: 'Olijfgaard van Demeter',
+    god: 'Demeter',
+    chapter: 2,
+    zone: { x: 0.21, y: 0.30, rx: 0.21, ry: 0.16 },
+    description: 'De heilige olijfgaard, overwoekerd door doornige struiken.'
+  },
+  {
+    id: 'oracle',
+    name: 'Orakelbron van Delphi',
+    god: 'Apollo',
+    chapter: 2,
+    zone: { x: 0.77, y: 0.45, rx: 0.20, ry: 0.16 },
+    description: 'De dampende orakelbron waar de Pythia wordsprekend advies schonk.'
+  },
+  {
+    id: 'amphitheater',
+    name: 'Amfitheater van Dionysus',
+    god: 'Dionysus',
+    chapter: 3,
+    zone: { x: 0.73, y: 0.75, rx: 0.23, ry: 0.17 },
+    description: 'Het amfitheater waar tragedies en hymnen weer galmen moeten.'
+  },
+  {
+    id: 'temple',
+    name: 'Tempel van Zeus',
+    god: 'Zeus',
+    chapter: 3,
+    zone: { x: 0.61, y: 0.18, rx: 0.24, ry: 0.16 },
+    description: 'De verheven tempel op de bergtop, het pronkstuk van Olympos.'
+  }
+];
+
+export const CHAPTERS = [
+  {
+    id: 1,
+    title: 'Het Ontwaakte Heiligdom',
+    subtitle: 'Herstel de poort en de fontein aan de voet van de berg.',
+    mentor: 'daedalus',
+    rewardCoins: 120,
+    landmarkIds: ['gate', 'fountain']
+  },
+  {
+    id: 2,
+    title: 'De Wijze Helling',
+    subtitle: 'De olijfgaard en het orakel eisen hun oude glorie terug.',
+    mentor: 'athena',
+    rewardCoins: 180,
+    landmarkIds: ['olive_grove', 'oracle']
+  },
+  {
+    id: 3,
+    title: 'Glorie van Olympos',
+    subtitle: 'Amfitheater en tempel stralen de goddelijke pracht weer uit.',
+    mentor: 'athena',
+    rewardCoins: 250,
+    landmarkIds: ['amphitheater', 'temple']
+  }
+];
+
+export const RENOVATION_TASKS = [
+  {
+    id: 'gate_clear',
+    order: 1,
+    chapter: 1,
+    landmarkId: 'gate',
+    stageGranted: 1,
+    title: 'Ruim de Poort op',
+    costStars: 1,
+    grantsChoice: false,
+    mentor: 'daedalus',
+    dialogueBefore: 'Welkom, young mortel. De poort van Athene is verzakt onder puin en wildgroei. Breng eerst orde aan in het chaos — dan volgt de schoonheid.',
+    dialogueAfter: 'Goed gedaan! Het pad is weer vrij. Nu kan de poort haar oude majesteit herpakken.',
+    rewardCoins: 30
+  },
+  {
+    id: 'gate_build',
+    order: 2,
+    chapter: 1,
+    landmarkId: 'gate',
+    stageGranted: 2,
+    title: 'Herbouw de Poort van Athene',
+    costStars: 1,
+    grantsChoice: true,
+    mentor: 'daedalus',
+    dialogueBefore: 'De poort staat blank en klaar. Kies een bouwstijl, want zelfs Athena houdt van een eigen uitstraling.',
+    dialogueAfter: 'Zie je? De poort straalt weer als een echte metgezel van de wijde godin. Het heiligdom ontwaakt!',
+    rewardCoins: 40
+  },
+  {
+    id: 'fountain_clear',
+    order: 3,
+    chapter: 1,
+    landmarkId: 'fountain',
+    stageGranted: 1,
+    title: 'Leeg de Fontein',
+    costStars: 1,
+    grantsChoice: false,
+    mentor: 'daedalus',
+    dialogueBefore: 'De fontein van Poseidon is verstopt met modder en algen. Ruim het op — water dat niet stroomt, roestt.',
+    dialogueAfter: 'De bron is weer open! Je hoort het water al fluisteren naar de oude bakken.',
+    rewardCoins: 30
+  },
+  {
+    id: 'fountain_build',
+    order: 4,
+    chapter: 1,
+    landmarkId: 'fountain',
+    stageGranted: 2,
+    title: 'Herstel de Fontein van Poseidon',
+    costStars: 1,
+    grantsChoice: true,
+    mentor: 'daedalus',
+    dialogueBefore: 'Kies een stijl voor de fontein. De zee zelf kan getoond worden in goud, azuur of ivoor — de golven kiezen jouw kleur.',
+    dialogueAfter: 'Prachtig! De fontein zingt weer het lied van Poseidon. Het heiligdom ademt.',
+    rewardCoins: 40
+  },
+  {
+    id: 'olive_grove_clear',
+    order: 5,
+    chapter: 2,
+    landmarkId: 'olive_grove',
+    stageGranted: 1,
+    title: 'Kapp de Olijfgaard Vrij',
+    costStars: 1,
+    grantsChoice: false,
+    mentor: 'athena',
+    dialogueBefore: 'De heilige olijfbomen van Demeter verdragen zich wild. Snij de overwoekerende takken weg met doorzicht en geduld.',
+    dialogueAfter: 'De bomen ademen weer vrij. Demeter zult hen danken — en ik ook.',
+    rewardCoins: 45
+  },
+  {
+    id: 'olive_grove_build',
+    order: 6,
+    chapter: 2,
+    landmarkId: 'olive_grove',
+    stageGranted: 2,
+    title: 'Herstel de Olijfgaard van Demeter',
+    costStars: 1,
+    grantsChoice: true,
+    mentor: 'athena',
+    dialogueBefore: 'Een heiligegaard verdient een waardige omgeving. Kies een stijl die past bij wijsheid en overvloed.',
+    dialogueAfter: 'De olijfgaard staat er weer als een kroon op de helling. Wijsheid groeit hier weer.',
+    rewardCoins: 55
+  },
+  {
+    id: 'oracle_clear',
+    order: 7,
+    chapter: 2,
+    landmarkId: 'oracle',
+    stageGranted: 1,
+    title: 'Reinig de Orakelbron',
+    costStars: 1,
+    grantsChoice: false,
+    mentor: 'athena',
+    dialogueBefore: 'De orakelbron van Delphi is bedekt met as en bladeren. Zuiver haar — het waarheidswoord mag niet verstikt raken.',
+    dialogueAfter: 'De bron dampt weer heilig. De Pythia kan haar spreekuur hervatten.',
+    rewardCoins: 45
+  },
+  {
+    id: 'oracle_build',
+    order: 8,
+    chapter: 2,
+    landmarkId: 'oracle',
+    stageGranted: 2,
+    title: 'Herstel het Orakel van Delphi',
+    costStars: 1,
+    grantsChoice: true,
+    mentor: 'athena',
+    dialogueBefore: 'Een orakel moet een podium waardig zijn. Kies de stijl waarin Apollo zijn waarheid wil spreken.',
+    dialogueAfter: 'Het orakel glinstert in het zonnelicht. Wie kent er nu niet de weg naar waarheid?',
+    rewardCoins: 55
+  },
+  {
+    id: 'amphitheater_clear',
+    order: 9,
+    chapter: 3,
+    landmarkId: 'amphitheater',
+    stageGranted: 1,
+    title: 'Ruim het Amfitheater op',
+    costStars: 2,
+    grantsChoice: false,
+    mentor: 'daedalus',
+    dialogueBefore: 'Het amfitheater van Dionysus is ingestort onder puin en wijnranken. Maar zelf de beste architect kan niet bouwen op rommel.',
+    dialogueAfter: 'De trappen staan weer vrij. Ik hoor al het gejoel van-maskerade door de kolonnaden.',
+    rewardCoins: 60
+  },
+  {
+    id: 'amphitheater_build',
+    order: 10,
+    chapter: 3,
+    landmarkId: 'amphitheater',
+    stageGranted: 2,
+    title: 'Herstel het Amfitheater van Dionysus',
+    costStars: 2,
+    grantsChoice: true,
+    mentor: 'daedalus',
+    dialogueBefore: 'Tijd voor de finale van het toneel. Kies een stijl waarin de tragicus en de komedie samen kunnen dansen.',
+    dialogueAfter: 'Het amfitheater straal als een kroning! De kunsten van Dionysus leven weer.',
+    rewardCoins: 70
+  },
+  {
+    id: 'temple_clear',
+    order: 11,
+    chapter: 3,
+    landmarkId: 'temple',
+    stageGranted: 1,
+    title: 'Vrij de Tempelplatform',
+    costStars: 2,
+    grantsChoice: false,
+    mentor: 'daedalus',
+    dialogueBefore: 'De tempel van Zeus staat op de bergtop, maar haar fundamenten verdragen zich onder puin. Ruim haar vrij — de god zelf let op.',
+    dialogueAfter: 'Het platform is rein. De bliksem zelf zegen jou, mortel.',
+    rewardCoins: 60
+  },
+  {
+    id: 'temple_build',
+    order: 12,
+    chapter: 3,
+    landmarkId: 'temple',
+    stageGranted: 2,
+    title: 'Herstel de Tempel van Zeus',
+    costStars: 2,
+    grantsChoice: true,
+    mentor: 'daedalus',
+    dialogueBefore: 'De laatste en grootste klus. Kies een stijl die de bliksem zelf waardig is — want dit is het pronkstuk van Olympos.',
+    dialogueAfter: 'De tempel van Zeus gloort boven de wolken. Het heiligdom is hersteld — en jij bent nu een echte bouwer van goden.',
+    rewardCoins: 80
+  }
+];
+
+export const BOOSTERS = [
+  {
+    id: 'hammer',
+    name: 'Hamer',
+    god: 'Hephaestus',
+    icon: '🔨',
+    costCoins: 60,
+    description: 'Slaat één obstakel of edelsteen weg zonder een zet te gebruiken.',
+    needsTarget: true
+  },
+  {
+    id: 'whirlwind',
+    name: 'Wervelwind',
+    god: 'Aeolus',
+    icon: '🌪️',
+    costCoins: 80,
+    description: 'Hussel het hele bord opnieuw, zonder een zet te gebruiken.',
+    needsTarget: false
+  },
+  {
+    id: 'bolt_start',
+    name: 'Bliksem',
+    god: 'Zeus',
+    icon: '⚡',
+    costCoins: 100,
+    description: 'Zet een willekeurige edelsteen om in een bliksemschicht.',
+    needsTarget: false
+  }
+];
+
+export const DELPHIC_MAXIMS = [
+  'Leer jezelf kennen — dan begrijp je de goden.',
+  'Te veel van alles is geen deugd, maar een gebrek.',
+  'Als twee wegen samenkomen, vraag dan het orakel.',
+  'De tempel van Apollo stond op de richel tussen twee hellingen: ken je grens en blijf daar boven.',
+  'Wat Ulysses was, weet alleen zijn meester; wie zichzelf kent, kent alles.',
+  'Vertraag wanneer je wint, want het noodlot slaat tweemaal toe.',
+  'Een halve where is meer dan een hele leugen.',
+  'Zelfbeheersing is het eerste versierstuk van de mens.'
+];
+
+// ---------- Lookup helpers ----------
+
+export function getGem(id) {
+  return GEMS.find((g) => g.id === id);
+}
+
+export function getLandmark(id) {
+  return LANDMARKS.find((l) => l.id === id);
+}
+
+export function getStyle(id) {
+  return STYLES.find((s) => s.id === id);
+}
+
+export function getTask(id) {
+  return RENOVATION_TASKS.find((t) => t.id === id);
+}
+
+export function getChapter(id) {
+  return CHAPTERS.find((c) => c.id === id);
+}
+
+export function getBooster(id) {
+  return BOOSTERS.find((b) => b.id === id);
+}
