@@ -13,13 +13,20 @@ import {
   BOOSTERS,
   DELPHIC_MAXIMS,
   TEMPLE_STAGES,
+  WORLD_WIDTH,
+  WORLD_HEIGHT,
+  SANCTUARY_REGIONS,
+  SANCTUARY_PLOTS,
+  BUILDABLE_STRUCTURES,
   getGem,
   getLandmark,
   getStyle,
   getTask,
   getChapter,
   getBooster,
-  getTempleStage
+  getTempleStage,
+  getPlot,
+  getStructure
 } from './mythology.js';
 
 // ---------- GEMS ----------
@@ -361,4 +368,170 @@ test('getTempleStage returns correct stage or undefined', () => {
   assert.equal(getTempleStage(1).id, 'temple_foundation');
   assert.equal(getTempleStage(4).grantsChoice, true);
   assert.equal(getTempleStage(5), undefined);
+});
+
+// ---------- WORLD CONSTANTS ----------
+
+test('WORLD_WIDTH and WORLD_HEIGHT are correct', () => {
+  assert.equal(WORLD_WIDTH, 1260);
+  assert.equal(WORLD_HEIGHT, 520);
+});
+
+// ---------- SANCTUARY_REGIONS ----------
+
+test('SANCTUARY_REGIONS has exactly 3 regions with correct ids', () => {
+  assert.equal(SANCTUARY_REGIONS.length, 3);
+  const ids = SANCTUARY_REGIONS.map((r) => r.id);
+  assert.deepEqual(ids, ['harbor', 'courtyard', 'acropolis']);
+});
+
+test('each region has required fields', () => {
+  for (const region of SANCTUARY_REGIONS) {
+    assert.equal(typeof region.id, 'string');
+    assert.ok(['harbor', 'courtyard', 'acropolis'].includes(region.id));
+    assert.equal(typeof region.name, 'string');
+    assert.ok(region.name.length > 0);
+    assert.equal(typeof region.icon, 'string');
+    assert.ok(region.icon.length > 0);
+    assert.equal(typeof region.scrollX, 'number');
+    assert.ok(region.scrollX >= 0 && region.scrollX < WORLD_WIDTH);
+  }
+});
+
+test('region ids are unique', () => {
+  const ids = SANCTUARY_REGIONS.map((r) => r.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+// ---------- SANCTUARY_PLOTS ----------
+
+test('SANCTUARY_PLOTS has exactly 9 plots', () => {
+  assert.equal(SANCTUARY_PLOTS.length, 9);
+});
+
+test('each plot has required fields with correct types', () => {
+  for (const plot of SANCTUARY_PLOTS) {
+    assert.equal(typeof plot.id, 'string');
+    assert.ok(plot.id.length > 0);
+    assert.equal(typeof plot.name, 'string');
+    assert.ok(plot.name.length > 0);
+    assert.ok(['harbor', 'courtyard', 'acropolis'].includes(plot.region));
+    assert.ok(['water', 'land'].includes(plot.plotType));
+    assert.equal(typeof plot.x, 'number');
+    assert.equal(typeof plot.y, 'number');
+    // coordinates within world bounds
+    assert.ok(plot.x >= 0 && plot.x <= WORLD_WIDTH);
+    assert.ok(plot.y >= 0 && plot.y <= WORLD_HEIGHT);
+  }
+});
+
+test('plot ids are unique', () => {
+  const ids = SANCTUARY_PLOTS.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('there are exactly 3 water plots and 6 land plots', () => {
+  const waterPlots = SANCTUARY_PLOTS.filter((p) => p.plotType === 'water');
+  const landPlots = SANCTUARY_PLOTS.filter((p) => p.plotType === 'land');
+  assert.equal(waterPlots.length, 3);
+  assert.equal(landPlots.length, 6);
+});
+
+test('all water plots are in harbor region', () => {
+  const waterPlots = SANCTUARY_PLOTS.filter((p) => p.plotType === 'water');
+  for (const plot of waterPlots) {
+    assert.equal(plot.region, 'harbor');
+  }
+});
+
+test('all land plots are in courtyard or acropolis region', () => {
+  const landPlots = SANCTUARY_PLOTS.filter((p) => p.plotType === 'land');
+  for (const plot of landPlots) {
+    assert.ok(['courtyard', 'acropolis'].includes(plot.region));
+  }
+});
+
+// ---------- BUILDABLE_STRUCTURES ----------
+
+test('BUILDABLE_STRUCTURES has exactly 9 structures', () => {
+  assert.equal(BUILDABLE_STRUCTURES.length, 9);
+});
+
+test('each structure has required fields with correct types', () => {
+  for (const struct of BUILDABLE_STRUCTURES) {
+    assert.equal(typeof struct.id, 'string');
+    assert.ok(struct.id.length > 0);
+    assert.equal(typeof struct.name, 'string');
+    assert.ok(struct.name.length > 0);
+    assert.equal(typeof struct.god, 'string');
+    assert.ok(['water', 'land'].includes(struct.plotType));
+    assert.equal(typeof struct.icon, 'string');
+    assert.ok(struct.icon.length > 0);
+    assert.equal(typeof struct.description, 'string');
+    assert.ok(Array.isArray(struct.stages));
+    assert.equal(struct.stages.length, 3);
+  }
+});
+
+test('structure ids are unique', () => {
+  const ids = BUILDABLE_STRUCTURES.map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('there are exactly 3 water and 6 land structures', () => {
+  const waterStructs = BUILDABLE_STRUCTURES.filter((s) => s.plotType === 'water');
+  const landStructs = BUILDABLE_STRUCTURES.filter((s) => s.plotType === 'land');
+  assert.equal(waterStructs.length, 3);
+  assert.equal(landStructs.length, 6);
+});
+
+test('each structure has 3 stages with correct fields', () => {
+  for (const struct of BUILDABLE_STRUCTURES) {
+    for (let i = 0; i < struct.stages.length; i++) {
+      const stage = struct.stages[i];
+      assert.equal(stage.stage, i + 1);
+      assert.equal(typeof stage.title, 'string');
+      assert.ok(stage.title.length > 0);
+      assert.equal(typeof stage.costStars, 'number');
+      assert.ok(stage.costStars >= 1);
+      assert.equal(typeof stage.rewardCoins, 'number');
+      assert.ok(stage.rewardCoins > 0);
+      assert.equal(typeof stage.grantsChoice, 'boolean');
+    }
+  }
+});
+
+test('stage 3 of every structure has grantsChoice=true', () => {
+  for (const struct of BUILDABLE_STRUCTURES) {
+    assert.equal(struct.stages[2].grantsChoice, true, `structure ${struct.id} stage 3 must grant choice`);
+  }
+});
+
+test('stage 1 and 2 have grantsChoice=false', () => {
+  for (const struct of BUILDABLE_STRUCTURES) {
+    assert.equal(struct.stages[0].grantsChoice, false, `structure ${struct.id} stage 1 must not grant choice`);
+    assert.equal(struct.stages[1].grantsChoice, false, `structure ${struct.id} stage 2 must not grant choice`);
+  }
+});
+
+test('expected structure ids are present', () => {
+  const ids = BUILDABLE_STRUCTURES.map((s) => s.id);
+  const expected = ['harbor_pier', 'fishing_boat', 'trireme', 'temple', 'fountain', 'amphitheater', 'gate', 'olive_grove', 'oracle'];
+  for (const id of expected) {
+    assert.ok(ids.includes(id), `missing structure: ${id}`);
+  }
+});
+
+// ---------- getPlot / getStructure helpers ----------
+
+test('getPlot returns correct plot or undefined', () => {
+  assert.equal(getPlot('harbor_dock').name, 'Havenkade');
+  assert.equal(getPlot('acropolis_peak').region, 'acropolis');
+  assert.equal(getPlot('nonexistent'), undefined);
+});
+
+test('getStructure returns correct structure or undefined', () => {
+  assert.equal(getStructure('temple').god, 'Zeus');
+  assert.equal(getStructure('harbor_pier').plotType, 'water');
+  assert.equal(getStructure('fake'), undefined);
 });

@@ -8,11 +8,15 @@ import {
   STYLES,
   BOOSTERS,
   TEMPLE_STAGES,
+  BUILDABLE_STRUCTURES,
+  SANCTUARY_PLOTS,
   getTask,
   getChapter,
   getStyle,
   getBooster,
-  getTempleStage
+  getTempleStage,
+  getPlot,
+  getStructure
 } from './mythology.js';
 
 export const STORAGE_KEY = 'olympos_scapes_v1';
@@ -40,7 +44,8 @@ export function createInitialProgress() {
     totalMatches: 0,
     lastDailyClaim: null,
     templeStage: 0,
-    templeStyle: 'doric_gold'
+    templeStyle: 'doric_gold',
+    placements: {}
   };
 }
 
@@ -57,6 +62,7 @@ export function loadProgress(storage) {
     // Safe normalization for older saves
     if (progress.templeStage === undefined) progress.templeStage = 0;
     if (progress.templeStyle === undefined) progress.templeStyle = 'doric_gold';
+    if (progress.placements === undefined) progress.placements = {};
     
     return progress;
   } catch {
@@ -422,4 +428,201 @@ export function setTempleStyle(progress, styleId) {
       }
     }
   };
+}
+
+// ---------- Free-Choice Plot Placement & Multi-Stage Construction ----------
+
+/**
+ * Returns BUILDABLE_STRUCTURES not yet placed in progress.placements.
+ * Optionally filtered by plotType ('water' or 'land').
+ */
+export function getUnplacedStructures(progress, plotType = null) {
+  const placedIds = new Set(
+    Object.values(progress.placements || {}).map((p) => p.structureId)
+  );
+  return BUILDABLE_STRUCTURES.filter((s) => {
+    if (placedIds.has(s.id)) return false;
+    if (plotType && s.plotType !== plotType) return false;
+    return true;
+  });
+}
+
+/**
+ * Place a structure on a plot (Stage 1 foundation).
+ * Validates plot/structure existence, type match, uniqueness, and star cost.
+ */
+export function placeStructureOnPlot(progress, plotId, structureId) {
+  const plot = getPlot(plotId);
+  if (!plot) return { ok: false, reason: 'Plot bestaat niet.', progress };
+
+  const structure = getStructure(structureId);
+  if (!structure) return { ok: false, reason: 'Structuur bestaat niet.', progress };
+
+  if (plot.plotType !== structure.plotType) {
+    return { ok: false, reason: 'Structuur past niet op dit type plot.', progress };
+  }
+
+  const placements = progress.placements || {};
+  if (placements[plotId]) {
+    return { ok: false, reason: 'Plot is al bezet.', progress };
+  }
+
+  // Check structure not already placed elsewhere
+  for (const entry of Object.values(placements)) {
+    if (entry.structureId === structureId) {
+      return { ok: false, reason: 'Structuur is al geplaatst op een andere plek.', progress };
+    }
+  }
+
+  const costStars = structure.stages[0].costStars;
+  if (progress.stars < costStars) {
+    return { ok: false, reason: 'Niet genoeg sterren.', progress };
+  }
+
+  const rewardCoins = structure.stages[0].rewardCoins;
+  const newPlacements = {
+    ...placements,
+    [plotId]: { structureId, stage: 1, styleId: 'doric_gold' }
+  };
+
+  return {
+    ok: true,
+    plot,
+    structure,
+    stageBuilt: 1,
+    progress: {
+      ...progress,
+      stars: progress.stars - costStars,
+      coins: progress.coins + rewardCoins,
+      placements: newPlacements
+    }
+  };
+}
+
+/**
+ * Upgrade a placed structure to the next stage (1->2 or 2->3).
+ */
+export function upgradePlotStructure(progress, plotId, styleId = null) {
+  const placements = progress.placements || {};
+  const entry = placements[plotId];
+  if (!entry) return { ok: false, reason: 'Geen structuur op deze plek.', progress };
+  if (entry.stage >= 3) return { ok: false, reason: 'Structuur is al volledig voltooid.', progress };
+
+  const structure = getStructure(entry.structureId);
+  if (!structure) return { ok: false, reason: 'Structuur onbekend.', progress };
+
+  const nextStageSpec = structure.stages[entry.stage]; // stages[1] for stage 2, stages[2] for stage 3
+  if (!nextStageSpec) return { ok: false, reason: 'Volgende fase onbekend.', progress };
+
+  if (progress.stars < nextStageSpec.costStars) {
+    return { ok: false, reason: 'Niet genoeg sterren.', progress };
+  }
+
+  // Validate styleId if provided
+  let chosenStyle = entry.styleId || 'doric_gold';
+  if (styleId != null) {
+    const style = getStyle(styleId);
+    if (!style) return { ok: false, reason: 'Ongeldige bouwstijl.', progress };
+    chosenStyle = styleId;
+  }
+
+  const plot = getPlot(plotId);
+  const newPlacements = {
+    ...placements,
+    [plotId]: { structureId: entry.structureId, stage: entry.stage + 1, styleId: chosenStyle }
+  };
+
+  return {
+    ok: true,
+    plot,
+    structure,
+    stageBuilt: entry.stage + 1,
+    progress: {
+      ...progress,
+      stars: progress.stars - nextStageSpec.costStars,
+      coins: progress.coins + nextStageSpec.rewardCoins,
+      placements: newPlacements
+    }
+  };
+}
+
+/**
+ * Change the style of a completed (stage 3) structure.
+ */
+export function setPlotStyle(progress, plotId, styleId) {
+  const placements = progress.placements || {};
+  const entry = placements[plotId];
+  if (!entry || entry.stage < 3) {
+    return { ok: false, reason: 'Structuur is nog niet voltooid.', progress };
+  }
+
+  const style = getStyle(styleId);
+  if (!style) return { ok: false, reason: 'Ongeldige bouwstijl.', progress };
+
+  return {
+    ok: true,
+    progress: {
+      ...progress,
+      placements: {
+        ...placements,
+        [plotId]: { ...entry, styleId }
+      }
+    }
+  };
+}
+
+/**
+ * Move a placed structure from one plot to another (free relocation).
+ */
+export function movePlotStructure(progress, fromPlotId, toPlotId) {
+  if (fromPlotId === toPlotId) {
+    return { ok: false, reason: 'Van en naar dezelfde plek.', progress };
+  }
+
+  const placements = progress.placements || {};
+  const entry = placements[fromPlotId];
+  if (!entry) return { ok: false, reason: 'Geen structuur op bronplek.', progress };
+
+  const toPlot = getPlot(toPlotId);
+  if (!toPlot) return { ok: false, reason: 'Bestemming bestaat niet.', progress };
+
+  if (placements[toPlotId]) {
+    return { ok: false, reason: 'Bestemming is al bezet.', progress };
+  }
+
+  const fromPlot = getPlot(fromPlotId);
+  if (!fromPlot) return { ok: false, reason: 'Bron bestaat niet.', progress };
+
+  if (fromPlot.plotType !== toPlot.plotType) {
+    return { ok: false, reason: 'Plottypen komen niet overeen.', progress };
+  }
+
+  const newPlacements = { ...placements };
+  delete newPlacements[fromPlotId];
+  newPlacements[toPlotId] = entry;
+
+  return {
+    ok: true,
+    progress: {
+      ...progress,
+      placements: newPlacements
+    }
+  };
+}
+
+/**
+ * Returns overall world build progress across all structures and stages.
+ */
+export function getSanctuaryWorldProgress(progress) {
+  const totalStages = BUILDABLE_STRUCTURES.length * 3; // 27
+  const placements = progress.placements || {};
+  let builtStages = 0;
+  for (const entry of Object.values(placements)) {
+    builtStages += entry.stage; // stage is 1, 2, or 3
+  }
+  const placedCount = Object.keys(placements).length;
+  const totalStructures = BUILDABLE_STRUCTURES.length;
+  const pct = totalStages > 0 ? Math.round((builtStages / totalStages) * 100) : 0;
+
+  return { builtStages, totalStages, pct, placedCount, totalStructures };
 }

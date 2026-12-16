@@ -20,10 +20,16 @@ import {
   claimDailyBlessing,
   canBuildTempleStage,
   buildNextTempleStage,
-  setTempleStyle
+  setTempleStyle,
+  getUnplacedStructures,
+  placeStructureOnPlot,
+  upgradePlotStructure,
+  setPlotStyle,
+  movePlotStructure,
+  getSanctuaryWorldProgress
 } from './sanctuary.js';
 
-import { RENOVATION_TASKS, LANDMARKS, CHAPTERS } from './mythology.js';
+import { RENOVATION_TASKS, LANDMARKS, CHAPTERS, BUILDABLE_STRUCTURES, SANCTUARY_PLOTS } from './mythology.js';
 
 // ---------- Mock storage ----------
 
@@ -543,4 +549,348 @@ test('setTempleStyle works only when fully built', () => {
   assert.equal(resOk.ok, true);
   assert.equal(resOk.progress.templeStyle, 'marble_ivory');
   assert.equal(resOk.progress.landmarkStyles.temple, 'marble_ivory');
+});
+
+// ---------- Free-Choice Plot Placement & Construction ----------
+
+test('createInitialProgress includes placements: {}', () => {
+  const p = createInitialProgress();
+  assert.deepEqual(p.placements, {});
+});
+
+test('loadProgress defaults placements to {} for older saves', () => {
+  const storage = createMockStorage();
+  // Save a progress object without placements field (simulating old save)
+  const oldSave = { version: 1, stars: 5, coins: 200 };
+  storage.setItem(STORAGE_KEY, JSON.stringify(oldSave));
+  const loaded = loadProgress(storage);
+  assert.ok(loaded);
+  assert.deepEqual(loaded.placements, {});
+});
+
+test('getUnplacedStructures returns all 9 initially', () => {
+  const p = createInitialProgress();
+  const unplaced = getUnplacedStructures(p);
+  assert.equal(unplaced.length, 9);
+});
+
+test('getUnplacedStructures filters by plotType water', () => {
+  const p = createInitialProgress();
+  const waterOnly = getUnplacedStructures(p, 'water');
+  assert.equal(waterOnly.length, 3);
+  for (const s of waterOnly) {
+    assert.equal(s.plotType, 'water');
+  }
+});
+
+test('getUnplacedStructures filters by plotType land', () => {
+  const p = createInitialProgress();
+  const landOnly = getUnplacedStructures(p, 'land');
+  assert.equal(landOnly.length, 6);
+  for (const s of landOnly) {
+    assert.equal(s.plotType, 'land');
+  }
+});
+
+test('getUnplacedStructures excludes placed structures', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  // Place temple on terrace_west
+  const res = placeStructureOnPlot(p, 'terrace_west', 'temple');
+  assert.equal(res.ok, true);
+  p = res.progress;
+  const unplaced = getUnplacedStructures(p);
+  assert.equal(unplaced.length, 8);
+  assert.ok(!unplaced.find((s) => s.id === 'temple'));
+});
+
+test('placeStructureOnPlot places stage 1 foundation correctly', () => {
+  let p = createInitialProgress();
+  p.stars = 5;
+  const result = placeStructureOnPlot(p, 'terrace_west', 'temple');
+  assert.equal(result.ok, true);
+  assert.equal(result.stageBuilt, 1);
+  assert.equal(result.plot.id, 'terrace_west');
+  assert.equal(result.structure.id, 'temple');
+  const stage1Cost = BUILDABLE_STRUCTURES.find((s) => s.id === 'temple').stages[0].costStars;
+  const stage1Reward = BUILDABLE_STRUCTURES.find((s) => s.id === 'temple').stages[0].rewardCoins;
+  assert.equal(result.progress.stars, 5 - stage1Cost);
+  assert.equal(result.progress.coins, 150 + stage1Reward);
+  assert.deepEqual(result.progress.placements['terrace_west'], { structureId: 'temple', stage: 1, styleId: 'doric_gold' });
+});
+
+test('placeStructureOnPlot rejects water structure on land plot', () => {
+  let p = createInitialProgress();
+  p.stars = 5;
+  const result = placeStructureOnPlot(p, 'terrace_west', 'harbor_pier'); // harbor_pier is water
+  assert.equal(result.ok, false);
+});
+
+test('placeStructureOnPlot rejects land structure on water plot', () => {
+  let p = createInitialProgress();
+  p.stars = 5;
+  const result = placeStructureOnPlot(p, 'harbor_dock', 'temple'); // temple is land
+  assert.equal(result.ok, false);
+});
+
+test('placeStructureOnPlot rejects occupied plot', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = placeStructureOnPlot(p, 'terrace_west', 'fountain');
+  assert.equal(result.ok, false);
+});
+
+test('placeStructureOnPlot rejects duplicate structure on different plot', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = placeStructureOnPlot(p, 'plaza_center', 'temple');
+  assert.equal(result.ok, false);
+});
+
+test('placeStructureOnPlot rejects insufficient stars', () => {
+  let p = createInitialProgress();
+  p.stars = 0;
+  const result = placeStructureOnPlot(p, 'terrace_west', 'temple');
+  assert.equal(result.ok, false);
+});
+
+test('placeStructureOnPlot rejects non-existent plot', () => {
+  let p = createInitialProgress();
+  p.stars = 5;
+  const result = placeStructureOnPlot(p, 'fake_plot', 'temple');
+  assert.equal(result.ok, false);
+});
+
+test('placeStructureOnPlot rejects non-existent structure', () => {
+  let p = createInitialProgress();
+  p.stars = 5;
+  const result = placeStructureOnPlot(p, 'terrace_west', 'fake_struct');
+  assert.equal(result.ok, false);
+});
+
+test('upgradePlotStructure upgrades stage 1 to 2', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = upgradePlotStructure(p, 'terrace_west');
+  assert.equal(result.ok, true);
+  assert.equal(result.stageBuilt, 2);
+  assert.equal(result.progress.placements['terrace_west'].stage, 2);
+});
+
+test('upgradePlotStructure upgrades stage 2 to 3 with style', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  const result = upgradePlotStructure(p, 'terrace_west', 'aegean_azure');
+  assert.equal(result.ok, true);
+  assert.equal(result.stageBuilt, 3);
+  assert.equal(result.progress.placements['terrace_west'].stage, 3);
+  assert.equal(result.progress.placements['terrace_west'].styleId, 'aegean_azure');
+});
+
+test('upgradePlotStructure rejects when already stage 3', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  const result = upgradePlotStructure(p, 'terrace_west');
+  assert.equal(result.ok, false);
+});
+
+test('upgradePlotStructure rejects when no placement exists', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  const result = upgradePlotStructure(p, 'terrace_west');
+  assert.equal(result.ok, false);
+});
+
+test('upgradePlotStructure rejects insufficient stars', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p.stars = 0; // drain stars
+  const result = upgradePlotStructure(p, 'terrace_west');
+  assert.equal(result.ok, false);
+});
+
+test('upgradePlotStructure rejects invalid styleId', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = upgradePlotStructure(p, 'terrace_west', 'invalid_style');
+  assert.equal(result.ok, false);
+});
+
+test('setPlotStyle changes style on completed (stage 3) structure', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress; // now stage 3
+  const result = setPlotStyle(p, 'terrace_west', 'marble_ivory');
+  assert.equal(result.ok, true);
+  assert.equal(result.progress.placements['terrace_west'].styleId, 'marble_ivory');
+});
+
+test('setPlotStyle rejects on incomplete structure (stage < 3)', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress; // stage 1
+  const result = setPlotStyle(p, 'terrace_west', 'aegean_azure');
+  assert.equal(result.ok, false);
+});
+
+test('setPlotStyle rejects invalid style', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress; // stage 3
+  const result = setPlotStyle(p, 'terrace_west', 'bad_style');
+  assert.equal(result.ok, false);
+});
+
+test('movePlotStructure relocates structure between matching plots for free', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = movePlotStructure(p, 'terrace_west', 'plaza_center');
+  assert.equal(result.ok, true);
+  assert.equal(result.progress.placements['terrace_west'], undefined);
+  assert.deepEqual(result.progress.placements['plaza_center'], { structureId: 'temple', stage: 1, styleId: 'doric_gold' });
+});
+
+test('movePlotStructure rejects same plot', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = movePlotStructure(p, 'terrace_west', 'terrace_west');
+  assert.equal(result.ok, false);
+});
+
+test('movePlotStructure rejects when source has no structure', () => {
+  let p = createInitialProgress();
+  const result = movePlotStructure(p, 'terrace_west', 'plaza_center');
+  assert.equal(result.ok, false);
+});
+
+test('movePlotStructure rejects when destination is occupied', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p = placeStructureOnPlot(p, 'plaza_center', 'fountain').progress;
+  const result = movePlotStructure(p, 'terrace_west', 'plaza_center');
+  assert.equal(result.ok, false);
+});
+
+test('movePlotStructure rejects mismatched plot types (water to land)', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'harbor_dock', 'fishing_boat').progress; // water
+  const result = movePlotStructure(p, 'harbor_dock', 'terrace_west'); // land
+  assert.equal(result.ok, false);
+});
+
+test('movePlotStructure rejects non-existent destination', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  const result = movePlotStructure(p, 'terrace_west', 'fake_plot');
+  assert.equal(result.ok, false);
+});
+
+test('getSanctuaryWorldProgress returns correct initial state', () => {
+  const p = createInitialProgress();
+  const wp = getSanctuaryWorldProgress(p);
+  assert.equal(wp.builtStages, 0);
+  assert.equal(wp.totalStages, 27); // 9 structures * 3 stages
+  assert.equal(wp.pct, 0);
+  assert.equal(wp.placedCount, 0);
+  assert.equal(wp.totalStructures, 9);
+});
+
+test('getSanctuaryWorldProgress reflects placed structures and stages', () => {
+  let p = createInitialProgress();
+  p.stars = 20;
+  // Place temple stage 1
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  // Upgrade to stage 2
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  // Place fountain stage 1
+  p = placeStructureOnPlot(p, 'plaza_center', 'fountain').progress;
+
+  const wp = getSanctuaryWorldProgress(p);
+  assert.equal(wp.builtStages, 3); // temple=2 + fountain=1
+  assert.equal(wp.totalStages, 27);
+  assert.equal(wp.placedCount, 2);
+  assert.equal(wp.totalStructures, 9);
+  assert.ok(wp.pct > 0 && wp.pct < 100);
+});
+
+test('save/load roundtrip preserves placements', () => {
+  const storage = createMockStorage();
+  let p = createInitialProgress();
+  p.stars = 10;
+  p = placeStructureOnPlot(p, 'terrace_west', 'temple').progress;
+  p = upgradePlotStructure(p, 'terrace_west').progress;
+  saveProgress(p, storage);
+
+  const loaded = loadProgress(storage);
+  assert.ok(loaded);
+  assert.deepEqual(loaded.placements['terrace_west'], { structureId: 'temple', stage: 2, styleId: 'doric_gold' });
+});
+
+test('full water structure placement and upgrade flow', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  
+  // Place harbor_pier on harbor_dock (water plot)
+  const placeResult = placeStructureOnPlot(p, 'harbor_dock', 'harbor_pier');
+  assert.equal(placeResult.ok, true);
+  p = placeResult.progress;
+  
+  // Upgrade to stage 2
+  const upg1 = upgradePlotStructure(p, 'harbor_dock');
+  assert.equal(upg1.ok, true);
+  assert.equal(upg1.stageBuilt, 2);
+  p = upg1.progress;
+  
+  // Upgrade to stage 3 with style
+  const upg2 = upgradePlotStructure(p, 'harbor_dock', 'aegean_azure');
+  assert.equal(upg2.ok, true);
+  assert.equal(upg2.stageBuilt, 3);
+  p = upg2.progress;
+  
+  // Change style
+  const styleResult = setPlotStyle(p, 'harbor_dock', 'marble_ivory');
+  assert.equal(styleResult.ok, true);
+  assert.equal(styleResult.progress.placements['harbor_dock'].styleId, 'marble_ivory');
+});
+
+test('full land structure placement, upgrade and relocation flow', () => {
+  let p = createInitialProgress();
+  p.stars = 20;
+  
+  // Place oracle on acropolis_peak
+  const placeResult = placeStructureOnPlot(p, 'acropolis_peak', 'oracle');
+  assert.equal(placeResult.ok, true);
+  p = placeResult.progress;
+  
+  // Upgrade to stage 3
+  p = upgradePlotStructure(p, 'acropolis_peak').progress;
+  p = upgradePlotStructure(p, 'acropolis_peak', 'marble_ivory').progress;
+  assert.equal(p.placements['acropolis_peak'].stage, 3);
+  
+  // Relocate to cliff_mid (another land plot)
+  const moveResult = movePlotStructure(p, 'acropolis_peak', 'cliff_mid');
+  assert.equal(moveResult.ok, true);
+  p = moveResult.progress;
+  assert.equal(p.placements['acropolis_peak'], undefined);
+  assert.equal(p.placements['cliff_mid'].structureId, 'oracle');
+  assert.equal(p.placements['cliff_mid'].stage, 3);
 });

@@ -422,3 +422,159 @@ export const TEMPLE_STAGES = [
 export function getTempleStage(stageNum) {
   return TEMPLE_STAGES.find((s) => s.stage === stageNum);
 }
+
+// ---------- Panoramic World Constants ----------
+
+export const WORLD_WIDTH = 1260;
+export const WORLD_HEIGHT = 520;
+
+export const SANCTUARY_REGIONS = [
+  { id: 'harbor', name: 'Haven', icon: '⚓', scrollX: 0 },
+  { id: 'courtyard', name: 'Voorhof', icon: '🌿', scrollX: 435 },
+  { id: 'acropolis', name: 'Akropolis', icon: '🏛️', scrollX: 870 }
+];
+
+export const SANCTUARY_PLOTS = [
+  // Water plots (harbor region)
+  { id: 'harbor_dock', name: 'Havenkade', region: 'harbor', plotType: 'water', x: 165, y: 295 },
+  { id: 'cove_west', name: 'Egeïsche Baai', region: 'harbor', plotType: 'water', x: 120, y: 405 },
+  { id: 'cove_east', name: 'Ankerplaats', region: 'harbor', plotType: 'water', x: 310, y: 390 },
+  // Land plots (courtyard region)
+  { id: 'terrace_west', name: 'Olijfterras', region: 'courtyard', plotType: 'land', x: 515, y: 260 },
+  { id: 'plaza_center', name: 'Heilige Voorhof', region: 'courtyard', plotType: 'land', x: 670, y: 345 },
+  { id: 'garden_south', name: 'Zuidelijke Tuin', region: 'courtyard', plotType: 'land', x: 555, y: 425 },
+  // Land plots (acropolis region)
+  { id: 'cliff_mid', name: 'Klif-Uitzicht', region: 'acropolis', plotType: 'land', x: 880, y: 280 },
+  { id: 'acropolis_peak', name: 'Akropolis-Top', region: 'acropolis', plotType: 'land', x: 1065, y: 215 },
+  { id: 'acropolis_east', name: 'Zonneplateau', region: 'acropolis', plotType: 'land', x: 1125, y: 375 }
+];
+
+export const BUILDABLE_STRUCTURES = [
+  // Water structures
+  {
+    id: 'harbor_pier',
+    name: 'Griekse Haven & Vuurtoren',
+    god: 'Poseidon',
+    plotType: 'water',
+    icon: '⚓',
+    description: 'Een drukke Griekse haven met marmeren vuurtoren.',
+    stages: [
+      { stage: 1, title: 'Stenen Golfbreker', costStars: 1, rewardCoins: 40, grantsChoice: false },
+      { stage: 2, title: 'Houten Havensteiger', costStars: 1, rewardCoins: 55, grantsChoice: false },
+      { stage: 3, title: 'Pharos Vuurtoren & Kade', costStars: 2, rewardCoins: 90, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'fishing_boat',
+    name: 'Egeïsche Vissersboot',
+    god: 'Poseidon',
+    plotType: 'water',
+    icon: '⛵',
+    description: 'Een klassieke Griekse vissersboot met gestreept zeil.',
+    stages: [
+      { stage: 1, title: 'Houten Kiel op Hellinkje', costStars: 1, rewardCoins: 35, grantsChoice: false },
+      { stage: 2, title: 'Beschilderde Romp & Riemen', costStars: 1, rewardCoins: 50, grantsChoice: false },
+      { stage: 3, title: 'Zeilklaar op de Baai', costStars: 1, rewardCoins: 75, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'trireme',
+    name: 'Koninklijke Trireem',
+    god: 'Athena',
+    plotType: 'water',
+    icon: '🛶',
+    description: 'Majestueuze Griekse trireem met bronsram en riemen.',
+    stages: [
+      { stage: 1, title: 'Scheepswerf & Cederkiel', costStars: 1, rewardCoins: 40, grantsChoice: false },
+      { stage: 2, title: 'Bronzen Ram & Riemen', costStars: 1, rewardCoins: 60, grantsChoice: false },
+      { stage: 3, title: 'Volle Zeilen & Schilden', costStars: 2, rewardCoins: 95, grantsChoice: true }
+    ]
+  },
+  // Land structures
+  {
+    id: 'temple',
+    name: 'Tempel van Zeus',
+    god: 'Zeus',
+    plotType: 'land',
+    icon: '🏛️',
+    description: 'De verheven tempel op de bergtop, het pronkstuk van Olympos.',
+    stages: [
+      { stage: 1, title: 'Marmeren Fundering & Trappen', costStars: 1, rewardCoins: 40, grantsChoice: false },
+      { stage: 2, title: 'Dorische Zuilengalerij', costStars: 1, rewardCoins: 60, grantsChoice: false },
+      { stage: 3, title: 'Gouden Fronton & Beeld', costStars: 2, rewardCoins: 100, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'fountain',
+    name: 'Fontein van Poseidon',
+    god: 'Poseidon',
+    plotType: 'land',
+    icon: '⛲',
+    description: 'Een bron die zoet water schonk aan pelgrims.',
+    stages: [
+      { stage: 1, title: 'Marmeren Bassin-Fundering', costStars: 1, rewardCoins: 35, grantsChoice: false },
+      { stage: 2, title: 'Beeldhouwwerk & Bogen', costStars: 1, rewardCoins: 50, grantsChoice: false },
+      { stage: 3, title: 'Stromende Bron & Drietand', costStars: 1, rewardCoins: 80, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'amphitheater',
+    name: 'Amfitheater van Dionysus',
+    god: 'Dionysus',
+    plotType: 'land',
+    icon: '🎭',
+    description: 'Het amfitheater waar tragedies en hymnen galmen.',
+    stages: [
+      { stage: 1, title: 'Stenen Fundament-Boog', costStars: 1, rewardCoins: 40, grantsChoice: false },
+      { stage: 2, title: 'Marmeren Zittrappen', costStars: 1, rewardCoins: 60, grantsChoice: false },
+      { stage: 3, title: 'Podium & Feestbanieren', costStars: 2, rewardCoins: 95, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'gate',
+    name: 'Poort van Athene',
+    god: 'Athena',
+    plotType: 'land',
+    icon: '⛩️',
+    description: 'De oude poort van het heiligdom.',
+    stages: [
+      { stage: 1, title: 'Poort-Fundering & Plint', costStars: 1, rewardCoins: 35, grantsChoice: false },
+      { stage: 2, title: 'Marmeren Poortzuilen', costStars: 1, rewardCoins: 50, grantsChoice: false },
+      { stage: 3, title: 'Gouden Boog & Vuurkorven', costStars: 1, rewardCoins: 80, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'olive_grove',
+    name: 'Olijfgaard van Demeter',
+    god: 'Demeter',
+    plotType: 'land',
+    icon: '🌿',
+    description: 'De heilige olijfgaard, kroon op de helling.',
+    stages: [
+      { stage: 1, title: 'Aangelegde Marmerpaden', costStars: 1, rewardCoins: 35, grantsChoice: false },
+      { stage: 2, title: 'Jonge Olijfbomen', costStars: 1, rewardCoins: 50, grantsChoice: false },
+      { stage: 3, title: 'Volgroeide Gaard & Beeld', costStars: 1, rewardCoins: 80, grantsChoice: true }
+    ]
+  },
+  {
+    id: 'oracle',
+    name: 'Orakelbron van Delphi',
+    god: 'Apollo',
+    plotType: 'land',
+    icon: '🔮',
+    description: 'De dampende orakelbron waar de Pythia wordsprekend advies schonk.',
+    stages: [
+      { stage: 1, title: 'Heilige Bron-Fundering', costStars: 1, rewardCoins: 40, grantsChoice: false },
+      { stage: 2, title: 'Ronde Zuilenkring', costStars: 1, rewardCoins: 60, grantsChoice: false },
+      { stage: 3, title: 'Gouden Drievoet & Orakel', costStars: 2, rewardCoins: 95, grantsChoice: true }
+    ]
+  }
+];
+
+export function getPlot(id) {
+  return SANCTUARY_PLOTS.find((p) => p.id === id);
+}
+
+export function getStructure(id) {
+  return BUILDABLE_STRUCTURES.find((s) => s.id === id);
+}
