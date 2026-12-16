@@ -12,12 +12,14 @@ import {
   RENOVATION_TASKS,
   BOOSTERS,
   DELPHIC_MAXIMS,
+  TEMPLE_STAGES,
   getGem,
   getLandmark,
   getStyle,
   getTask,
   getChapter,
-  getBooster
+  getBooster,
+  getTempleStage
 } from './mythology.js';
 
 // ---------- GEMS ----------
@@ -37,6 +39,10 @@ test('each gem has required fields with correct types', () => {
     assert.match(gem.accent, /^#[0-9a-fA-F]{6}$/);
     assert.equal(typeof gem.symbol, 'string');
     assert.ok(gem.symbol.length > 0);
+    assert.equal(typeof gem.sprite, 'string');
+    assert.ok(gem.sprite.includes('.png'));
+    assert.equal(typeof gem.artifactName, 'string');
+    assert.ok(gem.artifactName.length > 0);
   }
 });
 
@@ -61,6 +67,10 @@ test('each powerup has id, name, god, description', () => {
     assert.ok(pu.name.length > 0);
     assert.equal(typeof pu.god, 'string');
     assert.equal(typeof pu.description, 'string');
+    if (pu.id === 'apollo_sun') {
+      assert.equal(typeof pu.sprite, 'string');
+      assert.ok(pu.sprite.includes('.png'));
+    }
   }
 });
 
@@ -78,6 +88,10 @@ test('each obstacle has id, name, description', () => {
     assert.ok(obs.id.length > 0);
     assert.equal(typeof obs.name, 'string');
     assert.equal(typeof obs.description, 'string');
+    if (obs.id === 'crate' || obs.id === 'relic') {
+      assert.equal(typeof obs.sprite, 'string');
+      assert.ok(obs.sprite.includes('.png'));
+    }
   }
 });
 
@@ -318,4 +332,33 @@ test('getBooster returns correct booster or undefined', () => {
   assert.equal(getBooster('hammer').needsTarget, true);
   assert.equal(getBooster('bolt_start').god, 'Zeus');
   assert.equal(getBooster('fake'), undefined);
+});
+
+// ---------- TEMPLE STAGES ----------
+
+test('TEMPLE_STAGES has exactly 4 stages', () => {
+  assert.equal(TEMPLE_STAGES.length, 4);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(TEMPLE_STAGES[i].stage, i + 1);
+  }
+});
+
+test('each temple stage has required fields', () => {
+  for (const stage of TEMPLE_STAGES) {
+    assert.equal(typeof stage.id, 'string');
+    assert.equal(typeof stage.title, 'string');
+    assert.equal(typeof stage.costStars, 'number');
+    assert.ok(stage.costStars > 0);
+    assert.equal(typeof stage.rewardCoins, 'number');
+    assert.ok(stage.rewardCoins > 0);
+    assert.equal(typeof stage.grantsChoice, 'boolean');
+    assert.ok(['daedalus', 'athena'].includes(stage.mentor));
+    assert.equal(typeof stage.description, 'string');
+  }
+});
+
+test('getTempleStage returns correct stage or undefined', () => {
+  assert.equal(getTempleStage(1).id, 'temple_foundation');
+  assert.equal(getTempleStage(4).grantsChoice, true);
+  assert.equal(getTempleStage(5), undefined);
 });

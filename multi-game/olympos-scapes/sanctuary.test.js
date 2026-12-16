@@ -17,7 +17,10 @@ import {
   buyBooster,
   consumeBooster,
   getSanctuaryCompletionPct,
-  claimDailyBlessing
+  claimDailyBlessing,
+  canBuildTempleStage,
+  buildNextTempleStage,
+  setTempleStyle
 } from './sanctuary.js';
 
 import { RENOVATION_TASKS, LANDMARKS, CHAPTERS } from './mythology.js';
@@ -67,6 +70,8 @@ test('createInitialProgress returns correct initial state', () => {
   assert.equal(p.boosters.bolt_start, 1);
   assert.equal(p.totalMatches, 0);
   assert.equal(p.lastDailyClaim, null);
+  assert.equal(p.templeStage, 0);
+  assert.equal(p.templeStyle, 'doric_gold');
 });
 
 // ---------- loadProgress / saveProgress ----------
@@ -454,4 +459,88 @@ test('claimDailyBlessing works when lastDailyClaim is null', () => {
   const p = createInitialProgress();
   const result = claimDailyBlessing(p, Date.now());
   assert.equal(result.ok, true);
+});
+
+// ---------- Temple Builder Logic ----------
+
+test('canBuildTempleStage returns false if not enough stars', () => {
+  const p = createInitialProgress();
+  p.stars = 0;
+  const res = canBuildTempleStage(p);
+  assert.equal(res.ok, false);
+  assert.equal(res.nextStage.stage, 1);
+});
+
+test('canBuildTempleStage returns false when temple is fully built', () => {
+  const p = createInitialProgress();
+  p.templeStage = 4;
+  const res = canBuildTempleStage(p);
+  assert.equal(res.ok, false);
+  assert.equal(res.nextStage, null);
+});
+
+test('buildNextTempleStage builds stages 1 to 3 correctly', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  
+  // Stage 1
+  const res1 = buildNextTempleStage(p);
+  assert.equal(res1.ok, true);
+  assert.equal(res1.stageBuilt, 1);
+  p = res1.progress;
+  assert.equal(p.templeStage, 1);
+  assert.equal(p.landmarkStage.temple, 1);
+  
+  // Stage 2
+  const res2 = buildNextTempleStage(p);
+  assert.equal(res2.ok, true);
+  assert.equal(res2.stageBuilt, 2);
+  p = res2.progress;
+  assert.equal(p.templeStage, 2);
+  assert.equal(p.landmarkStage.temple, 1); // stays 1 until stage 4
+  
+  // Stage 3
+  const res3 = buildNextTempleStage(p);
+  assert.equal(res3.ok, true);
+  assert.equal(res3.stageBuilt, 3);
+  p = res3.progress;
+  assert.equal(p.templeStage, 3);
+});
+
+test('buildNextTempleStage builds stage 4 and sets styles', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  
+  // Fast forward to stage 3
+  for (let i = 0; i < 3; i++) {
+    p = buildNextTempleStage(p).progress;
+  }
+  
+  const res4 = buildNextTempleStage(p, 'aegean_azure');
+  assert.equal(res4.ok, true);
+  assert.equal(res4.stageBuilt, 4);
+  p = res4.progress;
+  assert.equal(p.templeStage, 4);
+  assert.equal(p.templeStyle, 'aegean_azure');
+  assert.equal(p.landmarkStage.temple, 2); // becomes 2 at stage 4
+  assert.equal(p.landmarkStyles.temple, 'aegean_azure');
+});
+
+test('setTempleStyle works only when fully built', () => {
+  let p = createInitialProgress();
+  p.stars = 10;
+  
+  // Try before built
+  const resFail = setTempleStyle(p, 'marble_ivory');
+  assert.equal(resFail.ok, false);
+  
+  // Fast forward to stage 4
+  for (let i = 0; i < 4; i++) {
+    p = buildNextTempleStage(p).progress;
+  }
+  
+  const resOk = setTempleStyle(p, 'marble_ivory');
+  assert.equal(resOk.ok, true);
+  assert.equal(resOk.progress.templeStyle, 'marble_ivory');
+  assert.equal(resOk.progress.landmarkStyles.temple, 'marble_ivory');
 });

@@ -2,12 +2,12 @@
 // Olympos Scapes — mythology data: gems, power-ups, obstacles, styles, landmarks, chapters, tasks & helpers.
 
 export const GEMS = [
-  { id: 'zeus', name: 'Bliksem', god: 'Zeus', color: '#f6c945', accent: '#fff2a6', symbol: '⚡' },
-  { id: 'poseidon', name: 'Drietand', god: 'Poseidon', color: '#38b6ff', accent: '#b3e5ff', symbol: '🔱' },
-  { id: 'athena', name: 'Olijfblad', god: 'Athena', color: '#43c778', accent: '#b8f5cf', symbol: '🌿' },
-  { id: 'apollo', name: 'Zonnemunt', god: 'Apollo', color: '#ff8c42', accent: '#ffd5ad', symbol: '☀️' },
-  { id: 'dionysus', name: 'Amfora', god: 'Dionysus', color: '#c864ff', accent: '#ecc4ff', symbol: '🏺' },
-  { id: 'artemis', name: 'Maanuil', god: 'Artemis', color: '#ff5c8a', accent: '#ffc2d4', symbol: '🦉' }
+  { id: 'zeus', name: 'Bliksem', god: 'Zeus', color: '#f6c945', accent: '#fff2a6', symbol: '⚡', sprite: './assets/tile-coin.png', artifactName: 'Gouden Munt' },
+  { id: 'poseidon', name: 'Drietand', god: 'Poseidon', color: '#38b6ff', accent: '#b3e5ff', symbol: '🔱', sprite: './assets/tile-statue.png', artifactName: 'Godenbeeldje' },
+  { id: 'athena', name: 'Olijfblad', god: 'Athena', color: '#43c778', accent: '#b8f5cf', symbol: '🌿', sprite: './assets/tile-laurel.png', artifactName: 'Olijfkrans' },
+  { id: 'apollo', name: 'Zonnemunt', god: 'Apollo', color: '#ff8c42', accent: '#ffd5ad', symbol: '☀️', sprite: './assets/tile-vase.png', artifactName: 'Griekse Vaas' },
+  { id: 'dionysus', name: 'Amfora', god: 'Dionysus', color: '#c864ff', accent: '#ecc4ff', symbol: '🏺', sprite: './assets/tile-lyre.png', artifactName: 'Griekse Lier' },
+  { id: 'artemis', name: 'Maanuil', god: 'Artemis', color: '#ff5c8a', accent: '#ffc2d4', symbol: '🦉', sprite: './assets/tile-helmet.png', artifactName: 'Griekse Helm' }
 ];
 
 export const POWERUPS = {
@@ -39,7 +39,8 @@ export const POWERUPS = {
     id: 'apollo_sun',
     name: 'Zonnestraal van Apollo',
     god: 'Apollo',
-    description: 'Verdampt alle edelstenen van één kleur met heilig zonnelicht.'
+    description: 'Verdampt alle edelstenen van één kleur met heilig zonnelicht.',
+    sprite: './assets/pu-sun.png'
   }
 };
 
@@ -47,7 +48,8 @@ export const OBSTACLES = {
   crate: {
     id: 'crate',
     name: 'Olijfkist',
-    description: 'Een oude kist vol puin. Maak er edelstenen naast om hem te breken.'
+    description: 'Een oude kist vol puin. Maak er edelstenen naast om hem te breken.',
+    sprite: './assets/obs-crate.png'
   },
   vines: {
     id: 'vines',
@@ -62,7 +64,8 @@ export const OBSTACLES = {
   relic: {
     id: 'relic',
     name: 'Heilig Reliek',
-    description: 'Laat het heilige reliek naar de onderkant van het bord glijden om het te verzamelen.'
+    description: 'Laat het heilige reliek naar de onderkant van het bord glijden om het te verzamelen.',
+    sprite: './assets/obs-relic.png'
   }
 };
 
@@ -407,4 +410,15 @@ export function getChapter(id) {
 
 export function getBooster(id) {
   return BOOSTERS.find((b) => b.id === id);
+}
+
+export const TEMPLE_STAGES = [
+  { stage: 1, id: 'temple_foundation', title: 'Marmeren Fundament & Trappen', costStars: 1, rewardCoins: 40, grantsChoice: false, mentor: 'daedalus', description: 'Leg de witte Pentelische marmerplint en brede tempeltrappen op de heuveltop.' },
+  { stage: 2, id: 'temple_columns', title: 'Dorische Zuilengalerij', costStars: 1, rewardCoins: 60, grantsChoice: false, mentor: 'daedalus', description: 'Richt de hoge gegroefde marmeren zuilen op met klassieke bouwsteigers.' },
+  { stage: 3, id: 'temple_roof', title: 'Gouden Fronton & Dak', costStars: 2, rewardCoins: 85, grantsChoice: false, mentor: 'athena', description: 'Bekroon de tempel met vergulde balken, driehoekig fronton en marmeren dakpannen.' },
+  { stage: 4, id: 'temple_statue', title: 'Troon van Zeus & Stijlkeuze', costStars: 2, rewardCoins: 150, grantsChoice: true, mentor: 'athena', description: 'Plaats het gouden beeld van Zeus, ontsteek de tempelvlammen en kies jouw bouwstijl!' }
+];
+
+export function getTempleStage(stageNum) {
+  return TEMPLE_STAGES.find((s) => s.stage === stageNum);
 }
