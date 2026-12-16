@@ -379,7 +379,7 @@ export const DELPHIC_MAXIMS = [
   'De tempel van Apollo stond op de richel tussen twee hellingen: ken je grens en blijf daar boven.',
   'Wat Ulysses was, weet alleen zijn meester; wie zichzelf kent, kent alles.',
   'Vertraag wanneer je wint, want het noodlot slaat tweemaal toe.',
-  'Een halve where is meer dan een hele leugen.',
+  'De maat houden is het allerbeste (Metron Ariston).',
   'Zelfbeheersing is het eerste versierstuk van de mens.'
 ];
 

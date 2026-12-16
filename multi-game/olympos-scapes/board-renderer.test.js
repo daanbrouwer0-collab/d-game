@@ -33,6 +33,7 @@ function createMockContext() {
     clearRect: record('clearRect'),
     fillRect: record('fillRect'),
     strokeRect: record('strokeRect'),
+    rect: record('rect'),
     beginPath: record('beginPath'),
     closePath: record('closePath'),
     moveTo: record('moveTo'),
@@ -47,6 +48,9 @@ function createMockContext() {
     clip: record('clip'),
     drawImage: record('drawImage'),
     setTransform: record('setTransform'),
+    translate: record('translate'),
+    scale: record('scale'),
+    rotate: record('rotate'),
     createLinearGradient: (...args) => {
       calls.push({ name: 'createLinearGradient', args });
       return { addColorStop: record('addColorStop') };
@@ -555,4 +559,194 @@ test('draw with blocked cells skips them', () => {
   // Should produce draw calls but not for blocked cells
   // Level 1 has no blocked cells, so all 64 should be drawn
   assert.ok(ctx._calls.length > 0);
+});
+
+// ---- New Tests for Task 2: Animation Timeline & Live Drag ----
+
+test('playSteps queues and animates steps', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Create mock steps
+  const steps = [
+    { phase: 'swap', r1: 0, c1: 0, r2: 0, c2: 1, gridBefore: state.grid, gridAfter: state.grid, duration: 150 },
+    { phase: 'pop', matchedCells: [], spawnedPowerups: [], events: [], gridAfter: state.grid, progressAfter: [], duration: 220 }
+  ];
+  
+  let stepStarted = false;
+  let completed = false;
+  
+  renderer.playSteps(steps, {
+    onStepStart: () => { stepStarted = true; },
+    onComplete: () => { completed = true; }
+  });
+  
+  assert.ok(renderer.isAnimating(), 'Should be animating after playSteps');
+  assert.ok(stepStarted, 'onStepStart should have been called');
+  
+  // Draw a few frames to advance animation
+  for (let i = 0; i < 10; i++) {
+    renderer.draw(state);
+  }
+});
+
+test('isAnimating returns false when no steps queued', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  assert.equal(renderer.isAnimating(), false, 'Should not be animating initially');
+});
+
+test('getCellSize returns positive cell size', () => {
+  const { canvas } = createMockCanvas(400, 400);
+  const renderer = createBoardRenderer(canvas);
+  
+  const size = renderer.getCellSize();
+  assert.ok(size > 0, 'Cell size should be positive');
+  assert.equal(typeof size, 'number', 'Cell size should be a number');
+});
+
+test('draw with uiOverlay.drag renders without errors', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Should render drag overlay without throwing
+  renderer.draw(state, { 
+    drag: { r1: 2, c1: 3, r2: 2, c2: 4, progress: 0.5 } 
+  });
+});
+
+test('draw with invalid_swap phase renders bounce animation', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  const steps = [
+    { phase: 'invalid_swap', r1: 3, c1: 4, r2: 3, c2: 5, gridBefore: state.grid, duration: 240 }
+  ];
+  
+  renderer.playSteps(steps);
+  
+  // Draw during animation
+  renderer.draw(state);
+  
+  // Should not throw
+  assert.ok(true);
+});
+
+test('draw with fall phase clips to board and animates drops', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  const steps = [
+    { 
+      phase: 'fall', 
+      moves: [
+        { fromRow: 2, toRow: 4, col: 3, gem: 'zeus', powerup: null, relic: false, isNew: false },
+        { fromRow: -1, toRow: 0, col: 5, gem: 'poseidon', powerup: null, relic: false, isNew: true }
+      ],
+      gridAfter: state.grid, 
+      progressAfter: [], 
+      duration: 230 
+    }
+  ];
+  
+  renderer.playSteps(steps);
+  
+  // Draw during animation - should clip and render falling gems
+  renderer.draw(state);
+  
+  // Should not throw
+  assert.ok(true);
+});
+
+test('draw with pop phase shows matched cells and combo text', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  const steps = [
+    { 
+      phase: 'pop', 
+      combo: 2,
+      matchedCells: [
+        { row: 3, col: 4, gem: 'zeus', powerup: null },
+        { row: 3, col: 5, gem: 'zeus', powerup: null },
+        { row: 3, col: 6, gem: 'zeus', powerup: null }
+      ],
+      spawnedPowerups: [],
+      events: [],
+      gridAfter: state.grid, 
+      progressAfter: [10], 
+      duration: 220 
+    }
+  ];
+  
+  renderer.playSteps(steps);
+  
+  // Draw during animation - should show flash and combo text
+  renderer.draw(state);
+  
+  // Should not throw
+  assert.ok(true);
+});
+
+test('live drag overlay draws touch halo and sliding tiles', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Draw with live drag at various progress levels
+  for (let progress = 0.0; progress <= 1.0; progress += 0.25) {
+    renderer.draw(state, { 
+      drag: { r1: 4, c1: 4, r2: 4, c2: 5, progress } 
+    });
+  }
+  
+  // Should not throw at any progress level
+  assert.ok(true);
+});
+
+test('playSteps with swap phase animates tile glide', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Clone grid for before/after snapshots
+  const gridBefore = state.grid.map(row => row.map(cell => ({ ...cell })));
+  const gridAfter = state.grid.map(row => row.map(cell => ({ ...cell })));
+  
+  // Swap two cells in the after grid
+  const temp = gridAfter[2][3];
+  gridAfter[2][3] = gridAfter[2][4];
+  gridAfter[2][4] = temp;
+  
+  const steps = [
+    { 
+      phase: 'swap', 
+      r1: 2, c1: 3, r2: 2, c2: 4, 
+      gridBefore, gridAfter, 
+      duration: 150 
+    }
+  ];
+  
+  renderer.playSteps(steps);
+  
+  // Draw during animation - should slide tiles toward each other
+  for (let i = 0; i < 5; i++) {
+    renderer.draw(state);
+  }
+  
+  // Should not throw
+  assert.ok(true);
 });

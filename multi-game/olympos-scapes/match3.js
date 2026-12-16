@@ -333,15 +333,27 @@ function hasAnyMatch(state) {
  */
 export function applySwap(state, r1, c1, r2, c2) {
   if (state.status !== 'playing') {
-    return { ok: false, reason: 'game_over', events: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+    return { ok: false, reason: 'game_over', events: [], steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
   }
 
   if (!canSwap(state, r1, c1, r2, c2)) {
-    return { ok: false, reason: 'invalid_swap', events: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+    return {
+      ok: false,
+      reason: 'invalid_swap',
+      events: [],
+      steps: [{ phase: 'invalid_swap', r1, c1, r2, c2, duration: 240 }],
+      cascades: 0,
+      movesLeft: state.movesLeft,
+      status: state.status,
+      score: state.score
+    };
   }
 
   const cellA = state.grid[r1][c1];
   const cellB = state.grid[r2][c2];
+
+  // Capture pre-swap snapshot.
+  const gridBeforeSwap = cloneGridSnapshot(state.grid);
 
   // Swap.
   const gemA = cellA.gem;
@@ -358,6 +370,18 @@ export function applySwap(state, r1, c1, r2, c2) {
   state.swapCount++;
   state.movesLeft--;
 
+  const gridAfterSwap = cloneGridSnapshot(state.grid);
+
+  // Add swap step to timeline.
+  const steps = [];
+  steps.push({
+    phase: 'swap',
+    r1, c1, r2, c2,
+    gridBefore: gridBeforeSwap,
+    gridAfter: gridAfterSwap,
+    duration: 150
+  });
+
   // Handle power-up combos first.
   if (powerupA || powerupB) {
     const result = handlePowerUpCombo(state, r1, c1, r2, c2);
@@ -367,23 +391,123 @@ export function applySwap(state, r1, c1, r2, c2) {
       cellA.powerup = powerupA;
       cellB.gem = gemB;
       cellB.powerup = powerupB;
-      return { ok: false, reason: 'invalid_powerup', events: state.events, cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+      return { ok: false, reason: 'invalid_powerup', events: state.events, steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
     }
+    steps.push({
+      phase: 'pop',
+      combo: 1,
+      matchedCells: [],
+      spawnedPowerups: [],
+      events: state.events.slice(),
+      gridAfter: cloneGridSnapshot(state.grid),
+      progressAfter: [...state.progress],
+      duration: 220
+    });
+    runGravityAndPushFallStep(state, steps);
   }
 
   // Find and resolve matches.
   let cascades = 0;
   let hadMatch = true;
+
   while (hadMatch && cascades < 25) {
     const matches = findAllMatches(state);
     if (matches.length === 0) break;
     hadMatch = true;
     cascades++;
     state.combo = cascades;
+
+    // Collect matched cells before clearing.
+    const matchedCells = [];
+    for (const m of matches) {
+      for (const cell of m.cells) {
+        matchedCells.push({ row: cell.row, col: cell.col, gem: m.gem });
+      }
+    }
+
+    // Emit match event with cells.
+    state.events.push({ type: 'match', combo: cascades, gem: matches[0].gem, cells: matchedCells.map(c => ({ row: c.row, col: c.col })) });
+
     resolveMatches(state, matches);
+    
+    const gridAfterPop = cloneGridSnapshot(state.grid);
+    const progressAfterPop = [...state.progress];
+    const spawnedPowerups = state.events.filter(e => e.type === 'spawn_powerup').map(e => ({ row: e.row, col: e.col, powerup: e.powerup }));
+
+    steps.push({
+      phase: 'pop',
+      combo: cascades,
+      matchedCells,
+      spawnedPowerups,
+      events: state.events.slice(),
+      gridAfter: gridAfterPop,
+      progressAfter: progressAfterPop,
+      duration: 220
+    });
+
+    // Capture grid before gravity/refill to track fall movements.
+    const gridBeforeGravity = cloneGridSnapshot(state.grid);
+    
     applyGravity(state);
     refillBoard(state);
     checkRelicCollection(state);
+
+    const gridAfterFall = cloneGridSnapshot(state.grid);
+    const progressAfterFall = [...state.progress];
+    
+    // Track fall movements for animation.
+    const fallMoves = [];
+    for (let c = 0; c < state.cols; c++) {
+      let spawnOffset = -1;
+      for (let r = 0; r < state.rows; r++) {
+        const beforeCell = gridBeforeGravity[r][c];
+        const afterCell = gridAfterFall[r][c];
+        
+        // Check if cell was empty before and has content now (newly spawned).
+        if (!beforeCell.gem && !beforeCell.powerup && !beforeCell.relic && 
+            (afterCell.gem || afterCell.powerup || afterCell.relic)) {
+          fallMoves.push({
+            fromRow: spawnOffset,
+            toRow: r,
+            col: c,
+            gem: afterCell.gem,
+            powerup: afterCell.powerup,
+            relic: afterCell.relic,
+            isNew: true
+          });
+          spawnOffset--;
+        } else if (beforeCell.gem || beforeCell.powerup || beforeCell.relic) {
+          // Check if this cell moved down.
+          let found = false;
+          for (let checkR = r + 1; checkR < state.rows && !found; checkR++) {
+            const checkBefore = gridBeforeGravity[checkR][c];
+            if ((checkBefore.gem || checkBefore.powerup || checkBefore.relic) &&
+                checkBefore.gem === afterCell.gem &&
+                checkBefore.powerup === afterCell.powerup &&
+                checkBefore.relic === afterCell.relic) {
+              fallMoves.push({
+                fromRow: checkR,
+                toRow: r,
+                col: c,
+                gem: afterCell.gem,
+                powerup: afterCell.powerup,
+                relic: afterCell.relic,
+                isNew: false
+              });
+              found = true;
+            }
+          }
+        }
+      }
+    }
+    
+    steps.push({
+      phase: 'fall',
+      moves: fallMoves,
+      gridAfter: gridAfterFall,
+      progressAfter: progressAfterFall,
+      duration: 230
+    });
   }
 
   state.combo = 0;
@@ -402,6 +526,7 @@ export function applySwap(state, r1, c1, r2, c2) {
   return {
     ok: true,
     events: state.events,
+    steps,
     cascades,
     movesLeft: state.movesLeft,
     status: state.status,
@@ -682,8 +807,14 @@ function hitCell(state, r, c) {
   // Clear gem/powerup.
   if (cell.gem || cell.powerup) {
     state.score += 10;
+    const gem = cell.gem;
     cell.gem = null;
     cell.powerup = null;
+    
+    // Update gem goal per-gem cleared.
+    if (gem) {
+      updateGemGoal(state, gem);
+    }
   }
 }
 
@@ -829,10 +960,7 @@ function resolveMatches(state, matches) {
     }
   }
 
-  // Update gem goals.
-  for (const m of matches) {
-    updateGemGoal(state, m.gem);
-  }
+  // Update gem goals per-gem cleared (handled in hitCell now).
 }
 
 /**
@@ -970,7 +1098,7 @@ export function calculateCoins(state) {
  */
 export function useBooster(state, boosterId, target = null) {
   if (state.status !== 'playing') {
-    return { ok: false, reason: 'game_over', events: [], status: state.status };
+    return { ok: false, reason: 'game_over', events: [], steps: [], status: state.status };
   }
 
   state.events = [];
@@ -978,14 +1106,14 @@ export function useBooster(state, boosterId, target = null) {
   switch (boosterId) {
     case 'hammer':
       if (!target || typeof target.row !== 'number' || typeof target.col !== 'number') {
-        return { ok: false, reason: 'invalid_target', events: [], status: state.status };
+        return { ok: false, reason: 'invalid_target', events: [], steps: [], status: state.status };
       }
       if (target.row < 0 || target.row >= state.rows || target.col < 0 || target.col >= state.cols) {
-        return { ok: false, reason: 'invalid_target', events: [], status: state.status };
+        return { ok: false, reason: 'invalid_target', events: [], steps: [], status: state.status };
       }
       const cell = state.grid[target.row][target.col];
       if (cell.blocked) {
-        return { ok: false, reason: 'blocked', events: [], status: state.status };
+        return { ok: false, reason: 'blocked', events: [], steps: [], status: state.status };
       }
       // Damage crate/vines/marble or clear gem (and count gem goal if applicable).
       if (cell.gem && cell.crateHp === 0 && !cell.vines) {
@@ -1014,7 +1142,7 @@ export function useBooster(state, boosterId, target = null) {
         }
       }
       if (candidates.length === 0) {
-        return { ok: false, reason: 'no_candidates', events: [], status: state.status };
+        return { ok: false, reason: 'no_candidates', events: [], steps: [], status: state.status };
       }
       const pick = candidates[Math.floor(state.rng() * candidates.length)];
       const cell = state.grid[pick.r][pick.c];
@@ -1025,7 +1153,7 @@ export function useBooster(state, boosterId, target = null) {
     }
 
     default:
-      return { ok: false, reason: 'unknown_booster', events: [], status: state.status };
+      return { ok: false, reason: 'unknown_booster', events: [], steps: [], status: state.status };
   }
 
   // Check win/loss after booster.
@@ -1034,5 +1162,172 @@ export function useBooster(state, boosterId, target = null) {
     state.events.push({ type: 'win' });
   }
 
-  return { ok: true, events: state.events, status: state.status };
+  return { ok: true, events: state.events, steps: [], status: state.status };
+}
+
+/**
+ * Clone grid snapshot for animation timeline.
+ */
+function cloneGridSnapshot(grid) {
+  return grid.map(row => 
+    row.map(cell => ({
+      gem: cell.gem,
+      powerup: cell.powerup,
+      crateHp: cell.crateHp,
+      vines: cell.vines,
+      marbleFloor: cell.marbleFloor,
+      relic: cell.relic,
+      blocked: cell.blocked
+    }))
+  );
+}
+
+function runGravityAndPushFallStep(state, steps) {
+  const gridBeforeGravity = cloneGridSnapshot(state.grid);
+  applyGravity(state);
+  refillBoard(state);
+  checkRelicCollection(state);
+  const gridAfterFall = cloneGridSnapshot(state.grid);
+  const progressAfterFall = [...state.progress];
+
+  const fallMoves = [];
+  for (let c = 0; c < state.cols; c++) {
+    let spawnOffset = -1;
+    for (let r = 0; r < state.rows; r++) {
+      const beforeCell = gridBeforeGravity[r][c];
+      const afterCell = gridAfterFall[r][c];
+      if (
+        !beforeCell.gem &&
+        !beforeCell.powerup &&
+        !beforeCell.relic &&
+        (afterCell.gem || afterCell.powerup || afterCell.relic)
+      ) {
+        fallMoves.push({
+          fromRow: spawnOffset,
+          toRow: r,
+          col: c,
+          gem: afterCell.gem,
+          powerup: afterCell.powerup,
+          relic: afterCell.relic,
+          isNew: true
+        });
+        spawnOffset--;
+      }
+    }
+  }
+
+  steps.push({
+    phase: 'fall',
+    moves: fallMoves,
+    gridAfter: gridAfterFall,
+    progressAfter: progressAfterFall,
+    duration: 230
+  });
+}
+
+/**
+ * Activate a power-up directly at (row, col) via double-tap.
+ */
+export function activatePowerUpAt(state, row, col) {
+  if (state.status !== 'playing') {
+    return { ok: false, reason: 'game_over', events: [], steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+  }
+
+  if (row < 0 || row >= state.rows || col < 0 || col >= state.cols) {
+    return { ok: false, reason: 'out_of_bounds', events: [], steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+  }
+
+  const cell = state.grid[row][col];
+  if (!cell.powerup) {
+    return { ok: false, reason: 'no_powerup', events: [], steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+  }
+
+  if (cell.crateHp > 0 || cell.vines) {
+    return { ok: false, reason: 'blocked_cell', events: [], steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+  }
+
+  state.events = [];
+  state.movesLeft--;
+
+  // Activate the power-up.
+  const result = activatePowerUp(state, row, col, cell.powerup);
+
+  if (!result || !result.ok) {
+    return { ok: false, reason: 'activation_failed', events: state.events, steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
+  }
+
+  const steps = [];
+  steps.push({
+    phase: 'pop',
+    combo: 1,
+    matchedCells: [{ row, col, gem: null }],
+    spawnedPowerups: [],
+    events: state.events.slice(),
+    gridAfter: cloneGridSnapshot(state.grid),
+    progressAfter: [...state.progress],
+    duration: 220
+  });
+  runGravityAndPushFallStep(state, steps);
+
+  // Resolve any resulting cascade matches.
+  let cascades = 0;
+  let hadMatch = true;
+
+  while (hadMatch && cascades < 25) {
+    const matches = findAllMatches(state);
+    if (matches.length === 0) break;
+    hadMatch = true;
+    cascades++;
+    state.combo = cascades;
+
+    const matchedCells = [];
+    for (const m of matches) {
+      for (const mCell of m.cells) {
+        matchedCells.push({ row: mCell.row, col: mCell.col, gem: m.gem });
+      }
+    }
+
+    state.events.push({ type: 'match', combo: cascades, gem: matches[0].gem, cells: matchedCells.map(c => ({ row: c.row, col: c.col })) });
+    resolveMatches(state, matches);
+
+    const gridAfterPop = cloneGridSnapshot(state.grid);
+    const progressAfterPop = [...state.progress];
+    const spawnedPowerups = state.events.filter(e => e.type === 'spawn_powerup').map(e => ({ row: e.row, col: e.col, powerup: e.powerup }));
+
+    steps.push({
+      phase: 'pop',
+      combo: cascades,
+      matchedCells,
+      spawnedPowerups,
+      events: state.events.slice(),
+      gridAfter: gridAfterPop,
+      progressAfter: progressAfterPop,
+      duration: 220
+    });
+
+    runGravityAndPushFallStep(state, steps);
+  }
+
+  state.combo = 0;
+
+  // Check win/loss.
+  if (checkGoalsComplete(state)) {
+    state.status = 'won';
+    state.events.push({ type: 'win' });
+  } else if (state.movesLeft <= 0) {
+    state.status = 'lost';
+    state.events.push({ type: 'lose' });
+  } else if (findValidMoves(state).length === 0) {
+    shuffleBoard(state);
+  }
+
+  return {
+    ok: true,
+    events: state.events,
+    steps,
+    cascades,
+    movesLeft: state.movesLeft,
+    status: state.status,
+    score: state.score
+  };
 }

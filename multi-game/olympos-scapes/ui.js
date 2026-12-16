@@ -9,7 +9,7 @@ import {
 
 import {
   createBoard, findValidMoves, findHint, canSwap, applySwap,
-  checkGoalsComplete, calculateStars, calculateCoins, useBooster
+  checkGoalsComplete, calculateStars, calculateCoins, useBooster, activatePowerUpAt
 } from './match3.js';
 
 import { LEVELS, getLevel } from './levels.js';
@@ -86,6 +86,10 @@ export function OlymposScapesUI({ root }) {
   let previewStyle = null;
   let hintTimer = null;
   let animFrame = null;
+  
+  // Drag state for Gardenscapes-style touch interaction
+  let dragStart = null;      // { row, col, clientX, clientY }
+  let liveDrag = null;       // { r1, c1, r2, c2, progress }
 
   // ─── DOM Setup ──────────────────────────────────────────────────────────
   root.innerHTML = `
@@ -279,6 +283,7 @@ export function OlymposScapesUI({ root }) {
         selected: selectedCell,
         activeBooster: armedBooster,
         hint: activeHint,
+        drag: liveDrag,
       });
       animFrame = requestAnimationFrame(loop);
     }
@@ -319,17 +324,16 @@ export function OlymposScapesUI({ root }) {
     });
   }
 
-  // ─── Handle Board Interaction ───────────────────────────────────────────
-  let pointerDownCell = null;
-  let pointerDownTime = 0;
-
+  // ─── Handle Board Interaction (Gardenscapes-style touch drag) ──────────
+  
   boardCanvas.addEventListener('pointerdown', (e) => {
     if (!boardState || boardState.status !== 'playing') return;
+    if (boardRenderer.isAnimating()) return; // Don't start drag while animating
+    
+    e.preventDefault();
+    
     const hit = boardRenderer.hitTest(e.clientX, e.clientY);
     if (!hit) return;
-
-    pointerDownCell = hit;
-    pointerDownTime = Date.now();
 
     // If hammer armed, use it immediately
     if (armedBooster === 'hammer') {
@@ -337,68 +341,182 @@ export function OlymposScapesUI({ root }) {
       return;
     }
 
-    // Tap-select logic
-    if (selectedCell) {
-      const dr = Math.abs(selectedCell.row - hit.row);
-      const dc = Math.abs(selectedCell.col - hit.col);
-      if (dr + dc === 1) {
-        // Adjacent: try swap
-        trySwap(selectedCell.row, selectedCell.col, hit.row, hit.col);
-        selectedCell = null;
-      } else {
-        // Non-adjacent: reselect
-        selectedCell = hit;
-      }
-    } else {
-      selectedCell = hit;
-    }
-
+    // Capture pointer for smooth drag
+    boardCanvas.setPointerCapture?.(e.pointerId);
+    
+    // Record drag start position
+    dragStart = { 
+      row: hit.row, 
+      col: hit.col, 
+      clientX: e.clientX, 
+      clientY: e.clientY 
+    };
+    
     resetHintTimer();
   });
 
   boardCanvas.addEventListener('pointermove', (e) => {
-    if (!boardState || !pointerDownCell) return;
-    const hit = boardRenderer.hitTest(e.clientX, e.clientY);
-    if (!hit) return;
-
-    const dr = Math.abs(pointerDownCell.row - hit.row);
-    const dc = Math.abs(pointerDownCell.col - hit.col);
-
-    // Drag-swipe: if moved to adjacent cell, trigger swap
-    if (dr + dc === 1 && Date.now() - pointerDownTime < 500) {
-      trySwap(pointerDownCell.row, pointerDownCell.col, hit.row, hit.col);
-      pointerDownCell = null;
-      selectedCell = null;
+    if (!boardState || !dragStart) return;
+    
+    const dx = e.clientX - dragStart.clientX;
+    const dy = e.clientY - dragStart.clientY;
+    const dist = Math.hypot(dx, dy);
+    
+    // Once moved >= 6px, lock dominant axis and start live drag
+    if (dist >= 6) {
+      const cellSize = boardRenderer.getCellSize();
+      
+      // Lock to horizontal or vertical based on dominant axis
+      let r2 = dragStart.row;
+      let c2 = dragStart.col;
+      
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        // Horizontal - move left or right
+        c2 += dx > 0 ? 1 : -1;
+      } else {
+        // Vertical - move up or down  
+        r2 += dy > 0 ? 1 : -1;
+      }
+      
+      // Check if target is in bounds and movable
+      if (r2 >= 0 && r2 < 8 && c2 >= 0 && c2 < 8) {
+        const axisDelta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+        const progress = Math.min(1, Math.abs(axisDelta) / cellSize);
+        
+        liveDrag = { 
+          r1: dragStart.row, 
+          c1: dragStart.col, 
+          r2, 
+          c2, 
+          progress 
+        };
+        
+        // Trigger swap immediately when progress >= 0.35
+        if (progress >= 0.35) {
+          executeSwap(dragStart.row, dragStart.col, r2, c2, progress);
+          dragStart = null;
+          liveDrag = null;
+        }
+      }
     }
   });
 
-  boardCanvas.addEventListener('pointerup', () => {
-    pointerDownCell = null;
+  boardCanvas.addEventListener('pointerup', (e) => {
+    if (!boardState) return;
+    
+    // If we had a live drag with sufficient progress, complete the swap
+    if (liveDrag && liveDrag.progress >= 0.22) {
+      executeSwap(liveDrag.r1, liveDrag.c1, liveDrag.r2, liveDrag.c2, liveDrag.progress);
+    } else if (dragStart) {
+      // Clean tap - handle selection/powerup activation
+      const hit = boardRenderer.hitTest(e.clientX, e.clientY);
+      if (hit) {
+        handleTap(hit.row, hit.col);
+      }
+    }
+    
+    dragStart = null;
+    liveDrag = null;
   });
 
-  // ─── Try Swap ───────────────────────────────────────────────────────────
-  function trySwap(r1, c1, r2, c2) {
+  boardCanvas.addEventListener('pointercancel', () => {
+    dragStart = null;
+    liveDrag = null;
+  });
+
+  // ─── Execute Swap with Animation Timeline ──────────────────────────────
+  function executeSwap(r1, c1, r2, c2, startProgress = 0) {
     if (!boardState || boardState.status !== 'playing') return;
-
+    
     const result = applySwap(boardState, r1, c1, r2, c2);
+    
+    if (!result.ok && result.reason === 'invalid_swap') {
+      // Invalid swap - play wobble sound and animate bounce-back
+      audio.playInvalidSwap();
+      boardRenderer.playSteps(result.steps);
+      return;
+    }
+    
     if (!result.ok) return;
-
-    audio.playSwap();
+    
+    // Valid swap - decrement moves immediately (like Gardenscapes!)
     updateMovesBadge();
-    updateGoalsBar();
+    audio.playSwap();
+    
+    // Animate all steps with per-step sounds and goal updates
+    boardRenderer.playSteps(result.steps, {
+      onStepStart: (step) => {
+        if (step.phase === 'pop') {
+          audio.playMatch(step.combo || 1);
+          updateGoalsBar();
+        } else if (step.events) {
+          playEventSounds(step.events);
+        }
+      },
+      onComplete: () => {
+        // Check win/loss after all animations complete
+        if (boardState.status === 'won') {
+          setTimeout(() => showVictoryModal(), 300);
+        } else if (boardState.status === 'lost') {
+          setTimeout(() => showLoseModal(), 300);
+        }
+      }
+    });
+  }
 
-    // Trigger visual events
-    if (result.events && result.events.length > 0) {
-      boardRenderer.triggerEvents(result.events);
-      playEventSounds(result.events);
+  // ─── Handle Tap for Selection & Powerup Activation ─────────────────────
+  function handleTap(row, col) {
+    const cell = boardState.grid[row][col];
+    
+    // Double-tap powerup activation
+    if (selectedCell && selectedCell.row === row && selectedCell.col === col && cell.powerup) {
+      executePowerUpTap(row, col);
+      selectedCell = null;
+      return;
     }
+    
+    // Adjacent tap - try swap
+    if (selectedCell) {
+      const dr = Math.abs(selectedCell.row - row);
+      const dc = Math.abs(selectedCell.col - col);
+      if (dr + dc === 1) {
+        executeSwap(selectedCell.row, selectedCell.col, row, col, 0);
+        selectedCell = null;
+        return;
+      }
+    }
+    
+    // Otherwise select this cell
+    selectedCell = { row, col };
+  }
 
-    // Check win/loss
-    if (boardState.status === 'won') {
-      setTimeout(() => showVictoryModal(), 500);
-    } else if (boardState.status === 'lost') {
-      setTimeout(() => showLoseModal(), 500);
-    }
+  // ─── Execute Powerup Tap Activation ────────────────────────────────────
+  function executePowerUpTap(row, col) {
+    if (!boardState || boardState.status !== 'playing') return;
+    
+    const result = activatePowerUpAt(boardState, row, col);
+    if (!result.ok) return;
+    
+    updateMovesBadge();
+    
+    // Animate powerup activation steps
+    boardRenderer.playSteps(result.steps, {
+      onStepStart: (step) => {
+        if (step.phase === 'pop') {
+          audio.playMatch(step.combo || 1);
+          updateGoalsBar();
+        } else if (step.events) {
+          playEventSounds(step.events);
+        }
+      },
+      onComplete: () => {
+        if (boardState.status === 'won') {
+          setTimeout(() => showVictoryModal(), 300);
+        } else if (boardState.status === 'lost') {
+          setTimeout(() => showLoseModal(), 300);
+        }
+      }
+    });
   }
 
   // ─── Play Event Sounds ──────────────────────────────────────────────────
@@ -428,12 +546,22 @@ export function OlymposScapesUI({ root }) {
     updateGoalsBar();
     updateBoosterCounts();
 
-    boardRenderer.triggerEvents(result.events);
-    playEventSounds(result.events);
-
-    if (boardState.status === 'won') {
-      setTimeout(() => showVictoryModal(), 500);
-    }
+    // Animate hammer steps with per-step sounds
+    boardRenderer.playSteps(result.steps, {
+      onStepStart: (step) => {
+        if (step.phase === 'pop') {
+          audio.playMatch(step.combo || 1);
+          updateGoalsBar();
+        } else if (step.events) {
+          playEventSounds(step.events);
+        }
+      },
+      onComplete: () => {
+        if (boardState.status === 'won') {
+          setTimeout(() => showVictoryModal(), 300);
+        }
+      }
+    });
   }
 
   // ─── Hint Timer ─────────────────────────────────────────────────────────
@@ -770,11 +898,22 @@ export function OlymposScapesUI({ root }) {
           updateGoalsBar();
           updateBoosterCounts();
 
-          boardRenderer.triggerEvents(result.events);
-          playEventSounds(result.events);
-          if (boardState.status === 'won') {
-            setTimeout(() => showVictoryModal(), 500);
-          }
+          // Animate booster steps with per-step sounds
+          boardRenderer.playSteps(result.steps, {
+            onStepStart: (step) => {
+              if (step.phase === 'pop') {
+                audio.playMatch(step.combo || 1);
+                updateGoalsBar();
+              } else if (step.events) {
+                playEventSounds(step.events);
+              }
+            },
+            onComplete: () => {
+              if (boardState.status === 'won') {
+                setTimeout(() => showVictoryModal(), 300);
+              }
+            }
+          });
         }
       }
     });
