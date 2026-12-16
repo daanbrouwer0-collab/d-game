@@ -1,122 +1,201 @@
-// audio.js — Greek lyre & match-3 Web Audio synthesizer for Olympos Scapes
+// audio.js — Warm acoustic Greek lyre & friendly marimba Web Audio synthesizer for Olympos Scapes 2.0 (WOW Edition)
+//
+// Design contract: ZERO harsh sawtooth or square oscillators!
+// Only warm 'sine' and 'triangle' waveforms, routed through a gentle low-pass filter (~2400 Hz)
+// with soft 8ms attack and warm exponential harp decay — soft, pleasant, relaxing like Gardenscapes.
+
+const LP_CUTOFF = 2400;      // Warm Mediterranean low-pass cutoff (Hz)
+const ATTACK = 0.008;        // Soft 8ms attack for every voice
+const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51]; // C-major pentatonic lyre scale
 
 export function createAudio() {
   let ctx = null;
+  let master = null;
   let muted = false;
 
-  // Lazy initialization of AudioContext
+  // Lazy initialization of AudioContext + warm master low-pass filter chain.
   function initCtx() {
     if (ctx) return ctx;
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return null;
     try {
       ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.9;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = LP_CUTOFF;
+      lp.Q.value = 0.5;
+      master.connect(lp);
+      lp.connect(ctx.destination);
     } catch (e) {
       ctx = null;
+      master = null;
     }
     return ctx;
   }
 
-  // Helper to play a simple tone
-  function playTone(freq, type, duration, volume = 0.1) {
+  // Resume a suspended context cleanly on user gesture (never throws headless).
+  function resumeCtx() {
+    const c = initCtx();
+    if (!c || typeof c.resume !== 'function') return c;
+    try {
+      if (c.state === 'suspended') {
+        const p = c.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (e) { /* ignore */ }
+    return c;
+  }
+
+  // Play one warm voice: oscillator -> soft attack -> exponential harp decay.
+  // Optional shimmer adds a gentle harmonic overtone an octave above.
+  function playVoice({ freq = 440, type = 'sine', duration = 0.3, volume = 0.1, when = 0, shimmer = false }) {
     if (muted) return;
     const c = initCtx();
-    if (!c) return;
+    if (!c || !master) return;
 
     try {
+      const t0 = c.currentTime + Math.max(0, when);
       const osc = c.createOscillator();
       const gain = c.createGain();
 
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, c.currentTime);
+      osc.type = type === 'triangle' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
 
-      gain.gain.setValueAtTime(0, c.currentTime);
-      gain.gain.linearRampToValueAtTime(volume, c.currentTime + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + duration);
+      // Soft 8ms attack, then warm exponential harp-style decay.
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + ATTACK);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
       osc.connect(gain);
-      gain.connect(c.destination);
+      gain.connect(master);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.05);
 
-      osc.start();
-      osc.stop(c.currentTime + duration);
+      if (shimmer) {
+        const harm = c.createOscillator();
+        const hGain = c.createGain();
+        harm.type = 'sine';
+        harm.frequency.setValueAtTime(freq * 2, t0);
+        hGain.gain.setValueAtTime(0.0001, t0);
+        hGain.gain.linearRampToValueAtTime(volume * 0.35, t0 + ATTACK);
+        hGain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration * 0.7);
+        harm.connect(hGain);
+        hGain.connect(master);
+        harm.start(t0);
+        harm.stop(t0 + duration + 0.05);
+      }
     } catch (e) {
-      // Ignore audio errors
+      // Ignore audio errors — sound is never critical.
     }
   }
 
+  // Play a sequence of warm notes with graceful spacing.
+  function playSequence(notes, opts = {}) {
+    const gap = opts.gap != null ? opts.gap : 0.09;
+    notes.forEach((n, i) => {
+      playVoice({ ...opts, freq: n.freq, when: i * gap, duration: n.duration || opts.duration });
+    });
+  }
+
   return {
+    // Gentle wooden marimba knock for tile swaps.
     playSwap() {
-      // Short, high click/chime for swapping
-      playTone(800, 'sine', 0.1, 0.05);
+      resumeCtx();
+      playVoice({ freq: 784, type: 'sine', duration: 0.12, volume: 0.06 });
+      playVoice({ freq: 1175, type: 'triangle', duration: 0.09, volume: 0.03, when: 0.02 });
     },
 
+    // Soft low dual-tone wobble for invalid swap bounce-back.
+    playInvalidSwap() {
+      resumeCtx();
+      playVoice({ freq: 220, type: 'sine', duration: 0.16, volume: 0.08 });
+      playVoice({ freq: 174.61, type: 'triangle', duration: 0.14, volume: 0.05, when: 0.07 });
+    },
+
+    // Climbing cheerful C-major pentatonic Greek lyre with soft harmonic shimmer.
     playMatch(combo = 1) {
-      // Climbing pitch based on combo
-      const baseFreq = 440; // A4
-      // Pentatonic scale approximation: multiply freq by powers of golden ratio or specific steps
-      // Simple step up for cascades
-      const freq = baseFreq * Math.pow(1.2, Math.min(combo - 1, 12));
-      playTone(freq, 'triangle', 0.3, 0.1);
-    },
-
-    playPowerup(kind) {
-      // Resonant textures based on kind
-      if (kind === 'zeus_bolt_h' || kind === 'zeus_bolt_v') {
-        // Thunder/burst sound: noise-like or fast low freq
-        playTone(100, 'sawtooth', 0.2, 0.2);
-        setTimeout(() => playTone(80, 'square', 0.1, 0.1), 50);
-      } else if (kind === 'hephaestus_bomb') {
-        // Heavy boom
-        playTone(60, 'sine', 0.5, 0.3);
-      } else if (kind === 'apollo_sun') {
-        // Bright chime
-        playTone(1200, 'sine', 0.4, 0.1);
-        setTimeout(() => playTone(1600, 'sine', 0.3, 0.05), 100);
-      } else {
-        // Default powerup sound
-        playTone(600, 'square', 0.2, 0.1);
+      resumeCtx();
+      const idx = Math.min(Math.max(0, combo - 1), PENTATONIC.length - 1);
+      const freq = PENTATONIC[idx];
+      playVoice({ freq, type: 'triangle', duration: 0.35, volume: 0.11, shimmer: true });
+      // Sparkling top-octave overtone for cascades beyond the first combo step.
+      if (combo > 1) {
+        playVoice({ freq: freq * 1.5, type: 'sine', duration: 0.28, volume: 0.04, when: 0.06 });
       }
     },
 
+    // Warm resonant textures per powerup kind.
+    playPowerup(kind) {
+      resumeCtx();
+      if (kind === 'zeus_bolt_h' || kind === 'zeus_bolt_v') {
+        // Warm rolling thunder: deep sine swell + soft triangle crackle.
+        playVoice({ freq: 110, type: 'sine', duration: 0.35, volume: 0.2 });
+        playVoice({ freq: 82.41, type: 'triangle', duration: 0.3, volume: 0.12, when: 0.06 });
+      } else if (kind === 'hephaestus_bomb') {
+        // Heavy but warm forge boom.
+        playVoice({ freq: 65.41, type: 'sine', duration: 0.55, volume: 0.28 });
+        playVoice({ freq: 130.81, type: 'triangle', duration: 0.3, volume: 0.08, when: 0.03 });
+      } else if (kind === 'apollo_sun') {
+        // Bright golden chime shimmer.
+        playVoice({ freq: 1046.5, type: 'sine', duration: 0.4, volume: 0.09, shimmer: true });
+        playVoice({ freq: 1318.51, type: 'triangle', duration: 0.32, volume: 0.05, when: 0.1 });
+      } else {
+        // Default warm resonant swell.
+        playVoice({ freq: 659.25, type: 'sine', duration: 0.25, volume: 0.08, shimmer: true });
+      }
+    },
+
+    // Soft wooden/terracotta marimba knock for breaking obstacles.
     playObstacleBreak() {
-      // Cracking/breaking sound
-      playTone(200, 'square', 0.1, 0.1);
-      setTimeout(() => playTone(150, 'sawtooth', 0.1, 0.05), 50);
+      resumeCtx();
+      playVoice({ freq: 196, type: 'triangle', duration: 0.12, volume: 0.14 });
+      playVoice({ freq: 146.83, type: 'sine', duration: 0.16, volume: 0.1, when: 0.06 });
     },
 
-    playWin() {
-      // Warm victory chord (Major triad)
-      const now = Date.now();
-      playTone(440, 'triangle', 0.5, 0.1); // A4
-      setTimeout(() => playTone(554, 'triangle', 0.5, 0.1), 100); // C#5
-      setTimeout(() => playTone(659, 'triangle', 0.8, 0.1), 200); // E5
-    },
-
-    playLose() {
-      // Descending minor scale or sad sound
-      playTone(300, 'sawtooth', 0.3, 0.1);
-      setTimeout(() => playTone(250, 'sawtooth', 0.4, 0.1), 150);
-    },
-
+    // Joyful Greek harp arpeggio for sanctuary restoration.
     playRestore() {
-      // Joyful Greek harp arpeggio (fast ascending)
-      const scale = [440, 494, 523, 587, 659, 698, 786, 880]; // A major-ish pentatonic
-      let delay = 0;
-      scale.forEach(freq => {
-        setTimeout(() => playTone(freq, 'sine', 0.2, 0.05), delay);
-        delay += 50;
+      resumeCtx();
+      const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+      playSequence(scale.map(freq => ({ freq })), { gap: 0.07, duration: 0.24, volume: 0.06 });
+    },
+
+    // Uplifting warm harp chord sweep that grows richer per temple stage (1..4).
+    playTempleBuild(stage = 1) {
+      resumeCtx();
+      const s = Math.min(Math.max(1, Math.floor(stage)), 4);
+      // Each stage layers richer harmony on a rising Aeolian-warm foundation.
+      const chords = [
+        [261.63, 329.63],                          // Stage 1: C + E (foundation)
+        [261.63, 329.63, 392.0],                   // Stage 2: + G (columns)
+        [261.63, 329.63, 392.0, 523.25],           // Stage 3: + C octave (roof)
+        [261.63, 329.63, 392.0, 523.25, 659.25, 783.99] // Stage 4: full warm E-C-G chord sweep
+      ];
+      const chord = chords[s - 1];
+      chord.forEach((freq, i) => {
+        playVoice({ freq, type: i % 2 === 0 ? 'triangle' : 'sine', duration: 0.6 + i * 0.08, volume: 0.07, when: i * 0.12, shimmer: s >= 3 });
       });
     },
 
-    playClick() {
-      // UI click
-      playTone(1000, 'sine', 0.05, 0.03);
+    // Warm victory harp cadence (C major rising triad with golden top note).
+    playWin() {
+      resumeCtx();
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      playSequence(notes.map(freq => ({ freq })), { gap: 0.11, duration: 0.5, volume: 0.09 });
     },
 
-    playInvalidSwap() {
-      // Soft low dual-tone wobble for invalid swap bounce-back
-      playTone(200, 'sine', 0.15, 0.08);
-      setTimeout(() => playTone(160, 'triangle', 0.12, 0.06), 60);
+    // Gentle warm descending cadence for a loss — soft and encouraging.
+    playLose() {
+      resumeCtx();
+      const notes = [392.0, 329.63, 293.66, 261.63];
+      playSequence(notes.map(freq => ({ freq })), { gap: 0.14, duration: 0.45, volume: 0.07 });
+    },
+
+    // Soft UI click.
+    playClick() {
+      resumeCtx();
+      playVoice({ freq: 987.77, type: 'sine', duration: 0.06, volume: 0.035 });
     },
 
     setMuted(value) {
