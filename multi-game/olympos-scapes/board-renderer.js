@@ -6,7 +6,7 @@ import { GEMS, getGem, POWERUPS } from './mythology.js';
 /**
  * Create a board renderer bound to a canvas element.
  * @param {HTMLCanvasElement} canvas
- * @returns {{ resize: Function, draw: Function, triggerEvents: Function, hitTest: Function, getCellRect: Function }}
+ * @returns {{ resize: Function, draw: Function, triggerEvents: Function, hitTest: Function, getCellRect: Function, playSteps: Function, isAnimating: Function, getCellSize: Function }}
  */
 export function createBoardRenderer(canvas) {
   // ---- Internal state ----
@@ -36,6 +36,13 @@ export function createBoardRenderer(canvas) {
   const COMBO_LIFETIME = 1200;
   const SHOCKWAVE_LIFETIME = 600;
   const ARROW_LIFETIME = 400;
+
+  // Step-by-step animation timeline state
+  let stepQueue = [];
+  let currentStep = null;
+  let stepStartTime = 0;
+  let onStepStartCb = null;
+  let onCompleteCb = null;
 
   // Attempt to load background image (browser only)
   if (typeof Image !== 'undefined') {
@@ -1057,6 +1064,50 @@ export function createBoardRenderer(canvas) {
     ctx.restore();
   }
 
+  // ---- Step-by-step animation timeline ----
+
+  function playSteps(steps, { onStepStart, onComplete } = {}) {
+    if (!steps || steps.length === 0) {
+      if (onComplete) onComplete();
+      return;
+    }
+    stepQueue = [...steps];
+    onStepStartCb = onStepStart || null;
+    onCompleteCb = onComplete || null;
+    startNextStep();
+  }
+
+  function startNextStep() {
+    if (stepQueue.length === 0) {
+      currentStep = null;
+      if (onCompleteCb) {
+        const cb = onCompleteCb;
+        onCompleteCb = null;
+        cb();
+      }
+      return;
+    }
+    currentStep = stepQueue.shift();
+    stepStartTime = Date.now();
+    if (onStepStartCb) onStepStartCb(currentStep);
+  }
+
+  function isAnimating() {
+    return currentStep !== null || stepQueue.length > 0;
+  }
+
+  function getCellSize() {
+    return cellSize;
+  }
+
+  function updateStepAnimation() {
+    if (!currentStep) return;
+    const elapsed = Date.now() - stepStartTime;
+    if (elapsed >= currentStep.duration) {
+      startNextStep();
+    }
+  }
+
   // ---- Main draw function ----
 
   /**
@@ -1070,17 +1121,70 @@ export function createBoardRenderer(canvas) {
     const now = Date.now();
     animTime = now;
 
+    // Update step animation timeline
+    updateStepAnimation();
+
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
     // Background
     drawBackground();
 
-    // Draw cells
+    // If we're animating a step, render that specific phase
+    if (currentStep) {
+      const elapsed = Date.now() - stepStartTime;
+      const progress = Math.min(1, elapsed / currentStep.duration);
+
+      switch (currentStep.phase) {
+        case 'swap':
+          drawSwapPhase(currentStep, progress);
+          break;
+        case 'invalid_swap':
+          drawInvalidSwapPhase(currentStep, progress);
+          break;
+        case 'pop':
+          drawPopPhase(currentStep, progress);
+          break;
+        case 'fall':
+          drawFallPhase(currentStep, progress);
+          break;
+      }
+    } else {
+      // Normal board rendering
+      drawNormalBoard(state, uiOverlay);
+    }
+
+    // UI Overlays (only if not animating or for drag)
+    if (!currentStep && uiOverlay.selected) {
+      drawSelectionHighlight(uiOverlay.selected.row, uiOverlay.selected.col);
+    }
+
+    if (!currentStep && uiOverlay.hint) {
+      drawHintHighlight(uiOverlay.hint);
+    }
+
+    if (!currentStep && uiOverlay.activeBooster === 'hammer' && uiOverlay.hoverCell) {
+      drawHammerCrosshair(uiOverlay.hoverCell.row, uiOverlay.hoverCell.col);
+    }
+
+    // Live finger drag overlay
+    if (uiOverlay.drag && !currentStep) {
+      drawLiveDrag(uiOverlay.drag, state);
+    }
+
+    // Animated effects
+    drawBeams(now);
+    drawShockwaves(now);
+    drawArrowFlies(now);
+    drawParticles(now);
+    drawComboLabels(now);
+  }
+
+  function drawNormalBoard(state, uiOverlay) {
     for (let r = 0; r < state.rows; r++) {
       for (let c = 0; c < state.cols; c++) {
         const cell = state.grid[r][c];
-        if (cell.blocked) continue; // Skip blocked void cells completely
+        if (cell.blocked) continue;
 
         drawTileCell(r, c);
 
@@ -1115,26 +1219,322 @@ export function createBoardRenderer(canvas) {
         }
       }
     }
+  }
 
-    // UI Overlays
-    if (uiOverlay.selected) {
-      drawSelectionHighlight(uiOverlay.selected.row, uiOverlay.selected.col);
+  function drawSwapPhase(step, progress) {
+    // Render gridBefore while sliding the two tiles toward each other
+    const t = easeOutQuad(progress);
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = step.gridBefore[r][c];
+        if (cell.blocked) continue;
+
+        // Skip the two swapped cells at their static positions
+        if ((r === step.r1 && c === step.c1) || (r === step.r2 && c === step.c2)) {
+          continue;
+        }
+
+        drawTileCell(r, c);
+        if (cell.marbleFloor) drawMarbleFloor(r, c);
+
+        const cx = boardX + c * cellSize + cellSize / 2;
+        const cy = boardY + r * cellSize + cellSize / 2;
+
+        if (cell.powerup) {
+          drawPowerUp(cx, cy, cellSize, cell.powerup);
+        } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
+          drawGem(cx, cy, cellSize, cell.gem);
+        }
+
+        if (cell.crateHp > 0) drawCrate(cx, cy, cellSize, cell.crateHp);
+        if (cell.vines) drawVines(cx, cy, cellSize);
+        if (cell.relic) drawRelic(cx, cy, cellSize);
+      }
     }
 
-    if (uiOverlay.hint) {
-      drawHintHighlight(uiOverlay.hint);
+    // Draw the two swapped tiles sliding toward each other
+    const dx = step.c2 - step.c1;
+    const dy = step.r2 - step.r1;
+
+    // Tile 1 moving toward tile 2
+    const x1 = boardX + step.c1 * cellSize + dx * cellSize * t;
+    const y1 = boardY + step.r1 * cellSize + dy * cellSize * t;
+    drawTileAt(x1, y1, step.gridBefore[step.r1][step.c1], 1.0);
+
+    // Tile 2 moving toward tile 1
+    const x2 = boardX + step.c2 * cellSize - dx * cellSize * t;
+    const y2 = boardY + step.r2 * cellSize - dy * cellSize * t;
+    drawTileAt(x2, y2, step.gridBefore[step.r2][step.c2], 1.0);
+
+    // Midpoint sparkle burst when t >= 0.85
+    if (t >= 0.85) {
+      const midX = boardX + (step.c1 + step.c2) / 2 * cellSize + cellSize / 2;
+      const midY = boardY + (step.r1 + step.r2) / 2 * cellSize + cellSize / 2;
+      ctx.save();
+      ctx.globalAlpha = (t - 0.85) / 0.15;
+      ctx.fillStyle = '#fffde0';
+      ctx.beginPath();
+      ctx.arc(midX, midY, cellSize * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawInvalidSwapPhase(step, progress) {
+    // Slide out to 0.72 and bounce back using sin curve
+    const t = Math.sin(progress * Math.PI) * 0.72;
+
+    // Draw all cells normally first
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = step.gridBefore ? step.gridBefore[r][c] : null;
+        if (!cell || cell.blocked) continue;
+
+        // Skip the two cells being bounced
+        if ((r === step.r1 && c === step.c1) || (r === step.r2 && c === step.c2)) {
+          continue;
+        }
+
+        drawTileCell(r, c);
+        if (cell.marbleFloor) drawMarbleFloor(r, c);
+
+        const cx = boardX + c * cellSize + cellSize / 2;
+        const cy = boardY + r * cellSize + cellSize / 2;
+
+        if (cell.powerup) {
+          drawPowerUp(cx, cy, cellSize, cell.powerup);
+        } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
+          drawGem(cx, cy, cellSize, cell.gem);
+        }
+
+        if (cell.crateHp > 0) drawCrate(cx, cy, cellSize, cell.crateHp);
+        if (cell.vines) drawVines(cx, cy, cellSize);
+        if (cell.relic) drawRelic(cx, cy, cellSize);
+      }
     }
 
-    if (uiOverlay.activeBooster === 'hammer' && uiOverlay.hoverCell) {
-      drawHammerCrosshair(uiOverlay.hoverCell.row, uiOverlay.hoverCell.col);
+    // Draw the two cells sliding out and back
+    const dx = step.c2 - step.c1;
+    const dy = step.r2 - step.r1;
+
+    const x1 = boardX + step.c1 * cellSize + dx * cellSize * t;
+    const y1 = boardY + step.r1 * cellSize + dy * cellSize * t;
+    if (step.gridBefore) drawTileAt(x1, y1, step.gridBefore[step.r1][step.c1], 1.0);
+
+    const x2 = boardX + step.c2 * cellSize - dx * cellSize * t;
+    const y2 = boardY + step.r2 * cellSize - dy * cellSize * t;
+    if (step.gridBefore) drawTileAt(x2, y2, step.gridBefore[step.r2][step.c2], 1.0);
+  }
+
+  function drawPopPhase(step, progress) {
+    // Render gridAfter underneath while animating matched cells shrinking/flashing
+    const t = easeOutQuad(progress);
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = step.gridAfter[r][c];
+        if (cell.blocked) continue;
+
+        drawTileCell(r, c);
+        if (cell.marbleFloor) drawMarbleFloor(r, c);
+
+        const cx = boardX + c * cellSize + cellSize / 2;
+        const cy = boardY + r * cellSize + cellSize / 2;
+
+        // Check if this cell is being popped
+        const isPopped = step.matchedCells.some(mc => mc.row === r && mc.col === c);
+
+        if (isPopped) {
+          // Shrink and flash effect
+          const scale = 1 - t * 0.8;
+          const alpha = 1 - t;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(cx, cy);
+          ctx.scale(scale, scale);
+
+          if (cell.powerup) {
+            drawPowerUp(0, 0, cellSize, cell.powerup);
+          } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
+            drawGem(0, 0, cellSize, cell.gem);
+          }
+
+          ctx.restore();
+
+          // Colored gem sparkle burst
+          if (progress > 0.3 && progress < 0.7) {
+            const gem = getGem(cell.gem);
+            if (gem) {
+              for (let i = 0; i < 4; i++) {
+                const angle = (Math.PI * 2 / 4) * i + t * Math.PI;
+                const dist = cellSize * 0.3 * t;
+                const px = cx + Math.cos(angle) * dist;
+                const py = cy + Math.sin(angle) * dist;
+                ctx.save();
+                ctx.globalAlpha = alpha * 0.8;
+                ctx.fillStyle = gem.accent;
+                ctx.beginPath();
+                ctx.arc(px, py, cellSize * 0.05, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+          }
+        } else {
+          // Normal rendering
+          if (cell.powerup) {
+            drawPowerUp(cx, cy, cellSize, cell.powerup);
+          } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
+            drawGem(cx, cy, cellSize, cell.gem);
+          }
+        }
+
+        if (cell.crateHp > 0) drawCrate(cx, cy, cellSize, cell.crateHp);
+        if (cell.vines) drawVines(cx, cy, cellSize);
+        if (cell.relic) drawRelic(cx, cy, cellSize);
+      }
     }
 
-    // Animated effects
-    drawBeams(now);
-    drawShockwaves(now);
-    drawArrowFlies(now);
-    drawParticles(now);
-    drawComboLabels(now);
+    // Combo text
+    if (step.combo > 1 && progress > 0.2) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (progress - 0.2) / 0.3);
+      ctx.font = `bold ${cellSize * 0.6}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd700';
+      ctx.shadowColor = '#ff8c42';
+      ctx.shadowBlur = 8;
+      ctx.fillText(`Combo x${step.combo}!`, width / 2, height / 2 - cellSize * 2);
+      ctx.restore();
+    }
+  }
+
+  function drawFallPhase(step, progress) {
+    // Clip to board rectangle
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(boardX, boardY, cellSize * 8, cellSize * 8);
+    ctx.clip();
+
+    const t = easeOutBounce(progress);
+
+    // Render static tiles from gridAfter first (excluding moving ones)
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = step.gridAfter[r][c];
+        if (cell.blocked) continue;
+
+        drawTileCell(r, c);
+        if (cell.marbleFloor) drawMarbleFloor(r, c);
+
+        // Check if this cell is moving
+        const isMoving = step.moves.some(m => m.toRow === r && m.col === c);
+        if (isMoving) continue; // Will be drawn separately
+
+        const cx = boardX + c * cellSize + cellSize / 2;
+        const cy = boardY + r * cellSize + cellSize / 2;
+
+        if (cell.powerup) {
+          drawPowerUp(cx, cy, cellSize, cell.powerup);
+        } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
+          drawGem(cx, cy, cellSize, cell.gem);
+        }
+
+        if (cell.crateHp > 0) drawCrate(cx, cy, cellSize, cell.crateHp);
+        if (cell.vines) drawVines(cx, cy, cellSize);
+        if (cell.relic) drawRelic(cx, cy, cellSize);
+      }
+    }
+
+    // Animate each falling gem
+    for (const move of step.moves) {
+      const currentRow = move.fromRow + (move.toRow - move.fromRow) * t;
+      const x = boardX + move.col * cellSize + cellSize / 2;
+      const y = boardY + currentRow * cellSize + cellSize / 2;
+
+      ctx.save();
+      if (move.powerup) {
+        drawPowerUp(x, y, cellSize, move.powerup);
+      } else if (move.gem && !move.relic) {
+        drawGem(x, y, cellSize, move.gem);
+      } else if (move.relic) {
+        drawRelic(x, y, cellSize);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore(); // Remove clip
+  }
+
+  function drawTileAt(x, y, cell, scale = 1.0) {
+    const cx = x + cellSize / 2;
+    const cy = y + cellSize / 2;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    if (cell.powerup) {
+      drawPowerUp(0, 0, cellSize, cell.powerup);
+    } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
+      drawGem(0, 0, cellSize, cell.gem);
+    }
+
+    if (cell.crateHp > 0) drawCrate(0, 0, cellSize, cell.crateHp);
+    if (cell.vines) drawVines(0, 0, cellSize);
+    if (cell.relic) drawRelic(0, 0, cellSize);
+
+    ctx.restore();
+  }
+
+  function drawLiveDrag(drag, state) {
+    const { r1, c1, r2, c2, progress } = drag;
+    const t = Math.min(1, progress);
+
+    // Draw touch halo under the dragged position
+    const haloX = boardX + c1 * cellSize + (c2 - c1) * cellSize * t + cellSize / 2;
+    const haloY = boardY + r1 * cellSize + (r2 - r1) * cellSize * t + cellSize / 2;
+
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath();
+    ctx.arc(haloX, haloY, cellSize * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Draw tile (r1,c1) sliding toward (r2,c2) at 1.10x scale
+    const x1 = boardX + c1 * cellSize + (c2 - c1) * cellSize * t;
+    const y1 = boardY + r1 * cellSize + (r2 - r1) * cellSize * t;
+
+    // Draw tile (r2,c2) sliding in opposite direction
+    const x2 = boardX + c2 * cellSize + (c1 - c2) * cellSize * t;
+    const y2 = boardY + r2 * cellSize + (r1 - r2) * cellSize * t;
+
+    // Draw the two tiles at their dragged positions
+    if (state && state.grid) {
+      drawTileAt(x1, y1, state.grid[r1][c1], 1.10);
+      drawTileAt(x2, y2, state.grid[r2][c2], 1.10);
+    }
+  }
+
+  function easeOutQuad(t) {
+    return 1 - (1 - t) * (1 - t);
+  }
+
+  function easeOutBounce(t) {
+    const n1 = 7.5625;
+    const d1 = 2.75;
+    if (t < 1 / d1) {
+      return n1 * t * t;
+    } else if (t < 2 / d1) {
+      return n1 * (t -= 1.5 / d1) * t + 0.75;
+    } else if (t < 2.5 / d1) {
+      return n1 * (t -= 2.25 / d1) * t + 0.9375;
+    } else {
+      return n1 * (t -= 2.625 / d1) * t + 0.984375;
+    }
   }
 
   /**
@@ -1263,6 +1663,31 @@ export function createBoardRenderer(canvas) {
           break;
         }
 
+        case 'match': {
+          // Burst colored gem particles at each matched cell
+          if (ev.cells && Array.isArray(ev.cells)) {
+            for (const cell of ev.cells) {
+              const mx = boardX + cell.col * cellSize + cellSize / 2;
+              const my = boardY + cell.row * cellSize + cellSize / 2;
+              const gem = getGem(ev.gem);
+              if (gem) {
+                for (let i = 0; i < 6; i++) {
+                  const angle = (Math.PI * 2 / 6) * i;
+                  particles.push({
+                    x: mx, y: my,
+                    vx: Math.cos(angle) * 2.5,
+                    vy: Math.sin(angle) * 2.5 - 1.5,
+                    size: cellSize * 0.06,
+                    color: gem.color,
+                    born: now
+                  });
+                }
+              }
+            }
+          }
+          break;
+        }
+
         case 'swap':
           // Subtle swap feedback could be added here
           break;
@@ -1311,5 +1736,5 @@ export function createBoardRenderer(canvas) {
   // ---- Initialize ----
   resize();
 
-  return { resize, draw, triggerEvents, hitTest, getCellRect };
+  return { resize, draw, triggerEvents, hitTest, getCellRect, playSteps, isAnimating, getCellSize };
 }

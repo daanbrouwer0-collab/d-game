@@ -113,6 +113,12 @@ export function createAudio() {
       playTone(1000, 'sine', 0.05, 0.03);
     },
 
+    playInvalidSwap() {
+      // Soft low dual-tone wobble for invalid swap bounce-back
+      playTone(200, 'sine', 0.15, 0.08);
+      setTimeout(() => playTone(160, 'triangle', 0.12, 0.06), 60);
+    },
+
     setMuted(value) {
       muted = !!value;
     },
