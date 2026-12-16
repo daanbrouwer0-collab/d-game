@@ -393,6 +393,17 @@ export function applySwap(state, r1, c1, r2, c2) {
       cellB.powerup = powerupB;
       return { ok: false, reason: 'invalid_powerup', events: state.events, steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
     }
+    steps.push({
+      phase: 'pop',
+      combo: 1,
+      matchedCells: [],
+      spawnedPowerups: [],
+      events: state.events.slice(),
+      gridAfter: cloneGridSnapshot(state.grid),
+      progressAfter: [...state.progress],
+      duration: 220
+    });
+    runGravityAndPushFallStep(state, steps);
   }
 
   // Find and resolve matches.
@@ -1171,6 +1182,49 @@ function cloneGridSnapshot(grid) {
   );
 }
 
+function runGravityAndPushFallStep(state, steps) {
+  const gridBeforeGravity = cloneGridSnapshot(state.grid);
+  applyGravity(state);
+  refillBoard(state);
+  checkRelicCollection(state);
+  const gridAfterFall = cloneGridSnapshot(state.grid);
+  const progressAfterFall = [...state.progress];
+
+  const fallMoves = [];
+  for (let c = 0; c < state.cols; c++) {
+    let spawnOffset = -1;
+    for (let r = 0; r < state.rows; r++) {
+      const beforeCell = gridBeforeGravity[r][c];
+      const afterCell = gridAfterFall[r][c];
+      if (
+        !beforeCell.gem &&
+        !beforeCell.powerup &&
+        !beforeCell.relic &&
+        (afterCell.gem || afterCell.powerup || afterCell.relic)
+      ) {
+        fallMoves.push({
+          fromRow: spawnOffset,
+          toRow: r,
+          col: c,
+          gem: afterCell.gem,
+          powerup: afterCell.powerup,
+          relic: afterCell.relic,
+          isNew: true
+        });
+        spawnOffset--;
+      }
+    }
+  }
+
+  steps.push({
+    phase: 'fall',
+    moves: fallMoves,
+    gridAfter: gridAfterFall,
+    progressAfter: progressAfterFall,
+    duration: 230
+  });
+}
+
 /**
  * Activate a power-up directly at (row, col) via double-tap.
  */
@@ -1195,20 +1249,29 @@ export function activatePowerUpAt(state, row, col) {
   state.events = [];
   state.movesLeft--;
 
-  // Capture pre-activation snapshot.
-  const gridBeforeActivation = cloneGridSnapshot(state.grid);
-
   // Activate the power-up.
   const result = activatePowerUp(state, row, col, cell.powerup);
-  
+
   if (!result || !result.ok) {
     return { ok: false, reason: 'activation_failed', events: state.events, steps: [], cascades: 0, movesLeft: state.movesLeft, status: state.status, score: state.score };
   }
 
-  // Resolve any resulting matches.
+  const steps = [];
+  steps.push({
+    phase: 'pop',
+    combo: 1,
+    matchedCells: [{ row, col, gem: null }],
+    spawnedPowerups: [],
+    events: state.events.slice(),
+    gridAfter: cloneGridSnapshot(state.grid),
+    progressAfter: [...state.progress],
+    duration: 220
+  });
+  runGravityAndPushFallStep(state, steps);
+
+  // Resolve any resulting cascade matches.
   let cascades = 0;
   let hadMatch = true;
-  const steps = [];
 
   while (hadMatch && cascades < 25) {
     const matches = findAllMatches(state);
@@ -1217,19 +1280,16 @@ export function activatePowerUpAt(state, row, col) {
     cascades++;
     state.combo = cascades;
 
-    // Collect matched cells before clearing.
     const matchedCells = [];
     for (const m of matches) {
-      for (const cell of m.cells) {
-        matchedCells.push({ row: cell.row, col: cell.col, gem: m.gem });
+      for (const mCell of m.cells) {
+        matchedCells.push({ row: mCell.row, col: mCell.col, gem: m.gem });
       }
     }
 
-    // Emit match event with cells.
     state.events.push({ type: 'match', combo: cascades, gem: matches[0].gem, cells: matchedCells.map(c => ({ row: c.row, col: c.col })) });
-
     resolveMatches(state, matches);
-    
+
     const gridAfterPop = cloneGridSnapshot(state.grid);
     const progressAfterPop = [...state.progress];
     const spawnedPowerups = state.events.filter(e => e.type === 'spawn_powerup').map(e => ({ row: e.row, col: e.col, powerup: e.powerup }));
@@ -1245,22 +1305,7 @@ export function activatePowerUpAt(state, row, col) {
       duration: 220
     });
 
-    applyGravity(state);
-    refillBoard(state);
-    checkRelicCollection(state);
-
-    const gridAfterFall = cloneGridSnapshot(state.grid);
-    const progressAfterFall = [...state.progress];
-    
-    // Simple fall moves (simplified for now).
-    const fallMoves = [];
-    steps.push({
-      phase: 'fall',
-      moves: fallMoves,
-      gridAfter: gridAfterFall,
-      progressAfter: progressAfterFall,
-      duration: 230
-    });
+    runGravityAndPushFallStep(state, steps);
   }
 
   state.combo = 0;

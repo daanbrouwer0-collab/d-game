@@ -10,6 +10,7 @@ import {
   canSwap,
   shuffleBoard,
   applySwap,
+  activatePowerUpAt,
   useBooster,
   checkGoalsComplete,
   calculateStars,
@@ -672,4 +673,44 @@ test('booster can help complete goals', () => {
   assert.equal(state.grid[3][2].crateHp, 0);
   // Goal should be updated.
   assert.ok(state.progress[0] > 0 || checkGoalsComplete(state));
+});
+
+test('activatePowerUpAt blasts column, refills all cells cleanly, and emits pop + fall steps', () => {
+  const level = makeLevel({ moves: 10 });
+  const state = createBoard(level, { seed: 4500 });
+  state.grid[0][7].powerup = 'zeus_bolt_v';
+  state.grid[0][7].gem = null;
+
+  const res = activatePowerUpAt(state, 0, 7);
+  assert.equal(res.ok, true);
+  assert.equal(state.movesLeft, 9);
+  assert.ok(res.steps.some((s) => s.phase === 'pop'), 'should include pop step');
+  assert.ok(res.steps.some((s) => s.phase === 'fall'), 'should include fall step');
+
+  // Every playable cell on the 8x8 board must be refilled (0 blank tiles)
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = state.grid[r][c];
+      assert.ok(cell.gem || cell.powerup, `cell (${r},${c}) must not stay blank after powerup blast`);
+    }
+  }
+});
+
+test('invalid swap returns invalid_swap bounce-back step without spending a move', () => {
+  const level = makeLevel({ moves: 15 });
+  const state = createBoard(level, { seed: 4600 });
+  // Find an adjacent pair that is NOT a valid swap
+  let pair = null;
+  for (let r = 0; r < 8 && !pair; r++) {
+    for (let c = 0; c < 7 && !pair; c++) {
+      if (!canSwap(state, r, c, r, c + 1)) pair = [r, c, r, c + 1];
+    }
+  }
+  assert.ok(pair, 'should find an invalid adjacent pair');
+  const res = applySwap(state, ...pair);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'invalid_swap');
+  assert.equal(state.movesLeft, 15);
+  assert.equal(res.steps.length, 1);
+  assert.equal(res.steps[0].phase, 'invalid_swap');
 });
