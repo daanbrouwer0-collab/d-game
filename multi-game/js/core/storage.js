@@ -74,6 +74,7 @@ function randomMutedCharacterColors() {
     head: mk(0.72, 0),
     body: mk(0.48, 8 + Math.random() * 16),
     legs: mk(0.28, -10 - Math.random() * 14),
+    shoes: mk(0.18, 20 + Math.random() * 14),
   };
 }
 
@@ -143,7 +144,7 @@ export function setDisplayName(name) {
 }
 
 /**
- * @typedef {{ head: string, body: string, legs: string }} CharacterColors
+ * @typedef {{ head: string, body: string, legs: string, shoes: string }} CharacterColors
  */
 
 /**
@@ -159,6 +160,7 @@ export function getCharacter() {
       head: String(data.head || "#cccccc"),
       body: String(data.body || "#888888"),
       legs: String(data.legs || "#444444"),
+      shoes: String(data.shoes || "#222222"),
     };
   } catch {
     return null;
@@ -176,6 +178,7 @@ export function setCharacter(colors) {
         head: colors.head,
         body: colors.body,
         legs: colors.legs,
+        shoes: colors.shoes || "#222222",
       }),
     );
   } catch {
