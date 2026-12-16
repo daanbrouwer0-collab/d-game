@@ -1,6 +1,14 @@
 import { mountShellNav } from "./nav.js";
 import { navigateInShell, ROOM_PATH } from "./site-url.js";
-import { singleDeviceGames, p2pGames, needsPlayerPicker, buildGameLaunch, getGame, resolveGameImageUrl } from "../core/catalog.js";
+import {
+  singleDeviceGames,
+  p2pGames,
+  needsPlayerPicker,
+  buildGameLaunch,
+  getGame,
+  resolveGameImageUrl,
+  sortGamesForDisplay,
+} from "../core/catalog.js";
 import {
   getGameRating,
   isBetaEnabled,
@@ -49,10 +57,13 @@ export function initHome() {
       gammaEnabled: isGammaEnabled(),
       displayName: getDisplayName(),
     };
-    const games =
+    const rawGames =
       activeTab === "single"
         ? singleDeviceGames(visibilityOpts)
         : p2pGames(visibilityOpts);
+    const games = sortGamesForDisplay(rawGames, (g) =>
+      getGameRating(g.id, g.rating ?? 0),
+    );
     if (!gameList) return;
 
     gameList.innerHTML = "";
@@ -120,10 +131,7 @@ export function initHome() {
           const current = getGameRating(g.id, g.rating ?? 0);
           const next = chosen === current ? 0 : chosen;
           setGameRating(g.id, next);
-          li.querySelectorAll(".game-star-btn").forEach((b) => {
-            const val = Number(b.getAttribute("data-star") || 0);
-            b.classList.toggle("is-filled", val <= next);
-          });
+          render();
         });
       });
 

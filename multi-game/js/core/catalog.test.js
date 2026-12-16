@@ -7,6 +7,7 @@ import {
   p2pGames,
   needsPlayerPicker,
   buildGameLaunch,
+  sortGamesForDisplay,
 } from "./catalog.js";
 
 import {
@@ -50,6 +51,24 @@ describe("Catalog singleDevice & p2p helpers", () => {
 
     const allP2p = p2pGames({ betaEnabled: true, gammaEnabled: true });
     assert.equal(allP2p.length, 6);
+  });
+
+  it("sortGamesForDisplay sorts regular -> beta -> gamma and highest stars first within each tier", () => {
+    const all = singleDeviceGames({ betaEnabled: true, gammaEnabled: true });
+    const sorted = sortGamesForDisplay(all);
+    const ids = sorted.map((g) => g.id);
+
+    // Top 3 are the 5-star regular games
+    assert.deepEqual(ids.slice(0, 3), ["robotrun", "neon-racer", "tower-defense"]);
+    // Next are 3-star, 2-star, 1-star regular games
+    assert.equal(ids[3], "bot-arena");
+    assert.equal(ids[4], "olympos-scapes");
+    assert.deepEqual(ids.slice(5, 7), ["d-mine", "tic-tac-toe"]);
+    // Beta games come after regular games
+    assert.deepEqual(ids.slice(7, 9), ["vis-3d", "ganzenbord"]);
+    // Gamma games come last, with 1-star Vier op een Rij first among gamma
+    assert.equal(ids[9], "vier-op-een-rij");
+    assert.deepEqual(ids.slice(10), ["kamertje-verhuren", "memory-duel"]);
   });
 
   it("needsPlayerPicker returns true if playerOptions.length > 1", () => {

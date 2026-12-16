@@ -363,6 +363,36 @@ export function isGameVisible(game, opts = {}) {
 }
 
 /**
+ * Rangorde per spelstatus: regulier (0) → beta (1) → gamma (2).
+ * @param {GameEntry} game
+ * @returns {number}
+ */
+export function gameStatusTier(game) {
+  if (game?.gamma === true) return 2;
+  if (game?.beta === true) return 1;
+  return 0;
+}
+
+/**
+ * Sorteer spellen eerst op status (regulier → beta → gamma),
+ * en binnen elke groep op hoogste sterren bovenaan.
+ * @param {GameEntry[]} games
+ * @param {(game: GameEntry) => number} [ratingResolver]
+ * @returns {GameEntry[]}
+ */
+export function sortGamesForDisplay(
+  games,
+  ratingResolver = (g) => Number(g?.rating) || 0,
+) {
+  return [...games].sort((a, b) => {
+    const tierDiff = gameStatusTier(a) - gameStatusTier(b);
+    if (tierDiff !== 0) return tierDiff;
+    const ratingDiff = (Number(ratingResolver(b)) || 0) - (Number(ratingResolver(a)) || 0);
+    return ratingDiff;
+  });
+}
+
+/**
  * Spellen die op single device (lokaal) gespeeld kunnen worden.
  * @param {{ betaEnabled?: boolean, gammaEnabled?: boolean, displayName?: string }} [opts]
  * @returns {GameEntry[]}
