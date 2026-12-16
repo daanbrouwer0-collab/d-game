@@ -216,6 +216,9 @@ export function canSwap(state, r1, c1, r2, c2) {
   const cellA = state.grid[r1][c1];
   const cellB = state.grid[r2][c2];
 
+  // Reject swapping vines-locked cells.
+  if (cellA.vines || cellB.vines) return false;
+
   // Both must be non-blocked and not crates/relics.
   if (cellA.blocked || cellB.blocked) return false;
   if (cellA.crateHp > 0 || cellB.crateHp > 0) return false;
@@ -285,29 +288,103 @@ export function shuffleBoard(state) {
     }
   }
 
-  // Fisher-Yates shuffle of gems among movable cells.
-  for (let i = movable.length - 1; i > 0; i--) {
-    const j = Math.floor(state.rng() * (i + 1));
-    [movable[i].gem, movable[j].gem] = [movable[j].gem, movable[i].gem];
+  if (movable.length < 4) {
+    // Not enough movable cells to safely construct a guaranteed valid move.
+    state.events.push({ type: 'shuffle' });
+    return false;
   }
 
-  // If there are still matches, try again a few times.
+  let success = false;
   for (let attempt = 0; attempt < 5; attempt++) {
-    if (!hasAnyMatch(state) && findValidMoves(state).length > 0) {
-      state.events.push({ type: 'shuffle' });
-      return true;
-    }
-
-    // Reshuffle.
+    // Fisher-Yates shuffle of gems among movable cells.
     for (let i = movable.length - 1; i > 0; i--) {
       const j = Math.floor(state.rng() * (i + 1));
       [movable[i].gem, movable[j].gem] = [movable[j].gem, movable[i].gem];
     }
+
+    if (!hasAnyMatch(state) && findValidMoves(state).length > 0) {
+      success = true;
+      break;
+    }
   }
 
-  // Last resort: return false but still emit shuffle.
+  if (!success) {
+    // Last resort: force-place a guaranteed valid move.
+    const typeA = state.gemTypes[0];
+    const typeB = state.gemTypes[1] || state.gemTypes[0];
+
+    // Find two adjacent movable cells to form the swap pattern.
+    let foundPattern = false;
+    for (let r = 0; r < state.rows && !foundPattern; r++) {
+      for (let c = 0; c < state.cols - 3 && !foundPattern; c++) {
+        const cells = [
+          state.grid[r][c],
+          state.grid[r][c + 1],
+          state.grid[r][c + 2],
+          state.grid[r][c + 3]
+        ];
+
+        if (cells.every(cell => movable.includes(cell))) {
+          // Set up a pattern where swapping (r,c+1) with (r+1,c+1) creates a match.
+          cells[0].gem = typeA;
+          cells[1].gem = typeB;
+          cells[2].gem = typeA;
+          cells[3].gem = typeA;
+
+          // Check if cell below cells[1] is movable and set it to typeB.
+          if (r + 1 < state.rows) {
+            const belowCell = state.grid[r + 1][c + 1];
+            if (movable.includes(belowCell)) {
+              belowCell.gem = typeB;
+
+              // Verify no immediate match exists in this configuration.
+              if (!hasAnyMatch(state) && canSwap(state, r, c + 1, r + 1, c + 1)) {
+                success = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // If horizontal pattern failed, try vertical.
+    if (!success) {
+      for (let c = 0; c < state.cols && !success; c++) {
+        for (let r = 0; r < state.rows - 3 && !success; r++) {
+          const cells = [
+            state.grid[r][c],
+            state.grid[r + 1][c],
+            state.grid[r + 2][c],
+            state.grid[r + 3][c]
+          ];
+
+          if (cells.every(cell => movable.includes(cell))) {
+            cells[0].gem = typeA;
+            cells[1].gem = typeB;
+            cells[2].gem = typeA;
+            cells[3].gem = typeA;
+
+            // Check if cell to the right of cells[1] is movable and set it to typeB.
+            if (c + 1 < state.cols) {
+              const rightCell = state.grid[r + 1][c + 1];
+              if (movable.includes(rightCell)) {
+                rightCell.gem = typeB;
+
+                if (!hasAnyMatch(state) && canSwap(state, r + 1, c, r + 1, c + 1)) {
+                  success = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   state.events.push({ type: 'shuffle' });
-  return findValidMoves(state).length > 0;
+  return success && findValidMoves(state).length > 0;
 }
 
 /**
@@ -341,7 +418,7 @@ export function applySwap(state, r1, c1, r2, c2) {
       ok: false,
       reason: 'invalid_swap',
       events: [],
-      steps: [{ phase: 'invalid_swap', r1, c1, r2, c2, duration: 240 }],
+      steps: [{ phase: 'invalid_swap', r1, c1, r2, c2, gridBefore: cloneGridSnapshot(state.grid), duration: 240 }],
       cascades: 0,
       movesLeft: state.movesLeft,
       status: state.status,
@@ -425,6 +502,9 @@ export function applySwap(state, r1, c1, r2, c2) {
       }
     }
 
+    // Capture grid before pop for animation.
+    const gridBeforePop = cloneGridSnapshot(state.grid);
+
     // Emit match event with cells.
     state.events.push({ type: 'match', combo: cascades, gem: matches[0].gem, cells: matchedCells.map(c => ({ row: c.row, col: c.col })) });
 
@@ -440,6 +520,7 @@ export function applySwap(state, r1, c1, r2, c2) {
       matchedCells,
       spawnedPowerups,
       events: state.events.slice(),
+      gridBefore: gridBeforePop,
       gridAfter: gridAfterPop,
       progressAfter: progressAfterPop,
       duration: 220
@@ -911,6 +992,32 @@ function resolveMatches(state, matches) {
     }
   }
 
+  // Damage adjacent crates (Gardenscapes-style).
+  const adjacentCrates = new Set();
+  for (const m of matches) {
+    for (const cell of m.cells) {
+      const neighbors = [
+        { row: cell.row - 1, col: cell.col },
+        { row: cell.row + 1, col: cell.col },
+        { row: cell.row, col: cell.col - 1 },
+        { row: cell.row, col: cell.col + 1 }
+      ];
+      
+      for (const n of neighbors) {
+        if (n.row >= 0 && n.row < state.rows && n.col >= 0 && n.col < state.cols) {
+          const neighborCell = state.grid[n.row][n.col];
+          if (neighborCell.crateHp > 0) {
+            const key = `${n.row},${n.col}`;
+            if (!adjacentCrates.has(key)) {
+              adjacentCrates.add(key);
+              hitCell(state, n.row, n.col);
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Detect power-up spawns.
   for (const [gem, gemMatches] of Object.entries(byGem)) {
     // 5-in-a-row -> apollo_sun.
@@ -1160,6 +1267,11 @@ export function useBooster(state, boosterId, target = null) {
   if (checkGoalsComplete(state)) {
     state.status = 'won';
     state.events.push({ type: 'win' });
+  } else if (state.movesLeft <= 0) {
+    state.status = 'lost';
+    state.events.push({ type: 'lose' });
+  } else if (findValidMoves(state).length === 0) {
+    shuffleBoard(state);
   }
 
   return { ok: true, events: state.events, steps: [], status: state.status };
@@ -1249,6 +1361,9 @@ export function activatePowerUpAt(state, row, col) {
   state.events = [];
   state.movesLeft--;
 
+  // Capture grid before activation for animation.
+  const gridBeforeActivation = cloneGridSnapshot(state.grid);
+
   // Activate the power-up.
   const result = activatePowerUp(state, row, col, cell.powerup);
 
@@ -1263,6 +1378,7 @@ export function activatePowerUpAt(state, row, col) {
     matchedCells: [{ row, col, gem: null }],
     spawnedPowerups: [],
     events: state.events.slice(),
+    gridBefore: gridBeforeActivation,
     gridAfter: cloneGridSnapshot(state.grid),
     progressAfter: [...state.progress],
     duration: 220
@@ -1287,6 +1403,9 @@ export function activatePowerUpAt(state, row, col) {
       }
     }
 
+    // Capture grid before pop for animation.
+    const gridBeforePop = cloneGridSnapshot(state.grid);
+
     state.events.push({ type: 'match', combo: cascades, gem: matches[0].gem, cells: matchedCells.map(c => ({ row: c.row, col: c.col })) });
     resolveMatches(state, matches);
 
@@ -1300,6 +1419,7 @@ export function activatePowerUpAt(state, row, col) {
       matchedCells,
       spawnedPowerups,
       events: state.events.slice(),
+      gridBefore: gridBeforePop,
       gridAfter: gridAfterPop,
       progressAfter: progressAfterPop,
       duration: 220

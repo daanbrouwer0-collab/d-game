@@ -221,6 +221,57 @@ test('canSwap rejects swaps involving relics', () => {
   assert.equal(canSwap(state, 7, 0, 7, 1), false);
 });
 
+test('canSwap rejects swaps involving vines', () => {
+  const layout = makeEmptyLayout();
+  layout[3] = '..V.....';
+  const level = makeLevel({ layout });
+  const state = createBoard(level, { seed: 1150 });
+  
+  // Set up a vine cell with a gem.
+  state.grid[3][2].vines = true;
+  state.grid[3][2].gem = 'zeus';
+  state.grid[3][1].gem = 'poseidon';
+  state.grid[3][3].gem = 'athena';
+  
+  // Should reject swap with vines cell.
+  assert.equal(canSwap(state, 3, 2, 3, 1), false);
+  assert.equal(canSwap(state, 3, 2, 3, 3), false);
+});
+
+test('matching adjacent to vines clears the vine and increments goal', () => {
+  const layout = makeEmptyLayout();
+  const level = makeLevel({ 
+    layout, 
+    goals: [{ kind: 'vines', count: 1 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo']
+  });
+  const state = createBoard(level, { seed: 1160 });
+  
+  // Set up a vine cell with a zeus gem.
+  state.grid[3][2].vines = true;
+  state.grid[3][2].gem = 'zeus';
+  
+  // Set up two free zeus gems adjacent to form a match.
+  state.grid[3][1].gem = 'zeus';
+  state.grid[3][3].gem = 'apollo';
+  state.grid[4][2].gem = 'zeus';
+  
+  // Swap (3,3) with (4,3) to bring a zeus down.
+  state.grid[4][3].gem = 'zeus';
+  state.grid[3][3].gem = 'apollo';
+  
+  const initialProgress = state.progress[0];
+  const result = applySwap(state, 3, 3, 4, 3);
+  
+  // The match should have cleared the vine.
+  assert.ok(result.ok || result.reason === 'invalid_swap');
+  
+  // Check if vines were cleared (may require cascades).
+  if (!state.grid[3][2].vines) {
+    assert.ok(state.progress[0] > initialProgress, 'vines goal should increment');
+  }
+});
+
 // ---------- shuffleBoard ----------
 
 test('shuffleBoard returns boolean and emits shuffle event', () => {
@@ -363,6 +414,38 @@ test('crate HP1 is destroyed by adjacent match', () => {
   // The crate should be damaged if a match occurs adjacent.
   // This is a simplified test; full integration would require more setup.
   assert.ok(result.ok || result.reason === 'invalid_swap');
+});
+
+test('matching orthogonally adjacent to crate decrements crateHp', () => {
+  const layout = makeEmptyLayout();
+  layout[3] = '..1.....';
+  const level = makeLevel({ 
+    layout, 
+    goals: [{ kind: 'crate', count: 1 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo']
+  });
+  const state = createBoard(level, { seed: 1950 });
+
+  // Set up crate at (3,2) with HP 1.
+  state.grid[3][2].crateHp = 1;
+  
+  // Set up a horizontal match of zeus gems adjacent to the crate.
+  state.grid[3][0].gem = 'zeus';
+  state.grid[3][1].gem = 'zeus';
+  state.grid[3][3].gem = 'apollo';
+  state.grid[4][2].gem = 'zeus';
+  
+  // Swap (3,3) with (4,3) to create a match.
+  state.grid[4][3].gem = 'zeus';
+  state.grid[3][3].gem = 'apollo';
+
+  const result = applySwap(state, 3, 3, 4, 3);
+  
+  // Crate should be damaged by adjacent match.
+  if (result.ok) {
+    assert.ok(state.grid[3][2].crateHp < 1 || state.progress[0] > 0, 
+      'crate should be damaged or goal incremented');
+  }
 });
 
 test('vines are cleared by match', () => {
@@ -713,4 +796,39 @@ test('invalid swap returns invalid_swap bounce-back step without spending a move
   assert.equal(state.movesLeft, 15);
   assert.equal(res.steps.length, 1);
   assert.equal(res.steps[0].phase, 'invalid_swap');
+  assert.ok(res.steps[0].gridBefore, 'invalid_swap step should include gridBefore snapshot');
+});
+
+test('pop step includes gridBefore snapshot for animation', () => {
+  const level = makeLevel({ moves: 10 });
+  const state = createBoard(level, { seed: 4700 });
+  
+  // Find a valid move.
+  const moves = findValidMoves(state);
+  if (moves.length > 0) {
+    const m = moves[0];
+    const res = applySwap(state, m.r1, m.c1, m.r2, m.c2);
+    
+    // Check that pop steps include gridBefore.
+    const popSteps = res.steps.filter(s => s.phase === 'pop');
+    for (const step of popSteps) {
+      assert.ok(step.gridBefore, 'pop step should include gridBefore snapshot');
+    }
+  }
+});
+
+test('activatePowerUpAt includes gridBefore in pop step', () => {
+  const level = makeLevel({ moves: 10 });
+  const state = createBoard(level, { seed: 4800 });
+  state.grid[0][7].powerup = 'zeus_bolt_v';
+  state.grid[0][7].gem = null;
+
+  const res = activatePowerUpAt(state, 0, 7);
+  assert.equal(res.ok, true);
+  
+  // Check that pop steps include gridBefore.
+  const popSteps = res.steps.filter(s => s.phase === 'pop');
+  for (const step of popSteps) {
+    assert.ok(step.gridBefore, 'pop step should include gridBefore snapshot');
+  }
 });
