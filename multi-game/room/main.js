@@ -21,6 +21,7 @@ import {
 import {
   readHostIntentFromUrl,
   readRoomFromUrl,
+  readGameIntentFromUrl,
   buildRoomShareUrl,
   mountEmbeddedGameFrame,
   navigateInShell,
@@ -121,6 +122,18 @@ function setStatus(text) {
 }
 
 let lastBootIntent = null; // { type: 'host' } | { type: 'join', code: string }
+
+/** ?game=<id> intent from Home (Peer to peer tab) — validated on boot. */
+const preferredGameId = (() => {
+  const raw = readGameIntentFromUrl();
+  if (!raw) return null;
+  const game = getGame(raw);
+  if (!game || !isRoomPlayable(game.embedded)) return null;
+  return game.id;
+})();
+
+/** Host's pre-selection is applied once so ?game= never overrides manual votes. */
+let preferredVoteApplied = false;
 
 /**
  * @param {"idle"|"lobby"|"playing"} name
@@ -309,9 +322,11 @@ function renderGamePicker() {
 
   pickerHint.textContent = state.activeSession
     ? "Er loopt nog een spel — stemmen gaat open zodra iedereen het spel heeft verlaten."
-    : count < 2
-      ? "Wacht op minstens 2 spelers om te stemmen."
-      : `${count} speler${count === 1 ? "" : "s"} — stem op een spel hieronder.`;
+    : preferredGameId && session?.role === "host"
+      ? `Gekozen spel: ${getGameTitle(preferredGameId)} — wacht op spelers of start zodra er genoeg spelers zijn.`
+      : count < 2
+        ? "Wacht op minstens 2 spelers om te stemmen."
+        : `${count} speler${count === 1 ? "" : "s"} — stem op een spel hieronder.`;
 
   gamePicker.innerHTML = "";
   for (const g of GAMES) {
@@ -1314,6 +1329,14 @@ async function startHost() {
       name: playerLabel(),
     });
     if (joined.ok) roomLog = joined.log;
+
+    // Auto-cast host's initial vote when ?game= was provided from Home.
+    if (preferredGameId && !preferredVoteApplied) {
+      const voted = roomHost.voteGame(roomLog, { playerId, gameId: preferredGameId });
+      if (voted.ok) roomLog = voted.log;
+      preferredVoteApplied = true;
+    }
+
     saveRoomLogByCode(code, roomLog);
 
     shareUrl = buildRoomShareUrl(code);

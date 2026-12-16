@@ -4,6 +4,7 @@
 
 import { mountShellNav } from "../js/shell/nav.js";
 import { getPlayerId, playerLabel } from "../js/core/storage.js";
+import { readModeIntentFromUrl, readPlayersIntentFromUrl } from "../js/shell/site-url.js";
 import { setupStandaloneLocalGame } from "../js/shell/room-only-multiplayer.js";
 import { VierEngine } from "./engine.js";
 import { VierUI } from "./ui.js";
@@ -17,8 +18,15 @@ if (app) {
   const playerName = playerLabel();
 
   let ui = null;
+
+  // Honor ?players=N / ?mode=... from Home single-device launch.
+  const wantedPlayers = readPlayersIntentFromUrl();
+  const wantedMode = readModeIntentFromUrl();
+  const initialMode =
+    wantedPlayers === 2 || wantedMode === "hotseat" ? "hotseat" : "solo-smart";
+
   const engine = VierEngine({
-    mode: "solo-smart",
+    mode: initialMode,
     onStateChange(snapshot) {
       ui?.update(snapshot);
     },
@@ -29,7 +37,7 @@ if (app) {
     root: app,
     showModes: true,
     showTimer: false,
-    initialMode: "solo-smart",
+    initialMode,
     onDrop(col) {
       engine.drop(playerId, col);
     },
