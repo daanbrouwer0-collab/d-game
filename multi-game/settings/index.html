@@ -14,11 +14,11 @@
       </header>
       <main>
         <section class="panel">
-          <h2>Beta</h2>
+          <h2>Spellen zichtbaarheid</h2>
           <div class="setting-row">
             <div class="setting-text">
-              <strong>Beta-spellen tonen</strong>
-              <p class="lede">Zet aan om alle beta-spellen te zien in de spellenlijst.</p>
+              <strong>Beta</strong>
+              <p class="lede">Spellen die wel speelbaar zijn, maar nog niet af.</p>
             </div>
             <label class="toggle-switch" aria-label="Beta-spellen tonen">
               <input type="checkbox" id="toggle-beta" role="switch" />
@@ -26,6 +26,20 @@
             </label>
           </div>
           <p id="beta-status" class="hint"></p>
+
+          <hr class="setting-divider" />
+
+          <div class="setting-row">
+            <div class="setting-text">
+              <strong>Gamma</strong>
+              <p class="lede">Spellen die nog niet speelbaar zijn (in aanbouw).</p>
+            </div>
+            <label class="toggle-switch" aria-label="Gamma-spellen tonen">
+              <input type="checkbox" id="toggle-gamma" role="switch" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <p id="gamma-status" class="hint"></p>
         </section>
       </main>
     </div>

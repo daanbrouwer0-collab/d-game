@@ -2202,3 +2202,51 @@ html.has-room-strip body {
   border-color: rgba(251, 191, 36, 0.45);
   background: rgba(30, 24, 12, 0.86);
 }
+
+.setting-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.9rem 0;
+}
+
+.game-info-tag.is-gamma {
+  color: #f472b6;
+  border-color: rgba(244, 114, 182, 0.45);
+  background: rgba(36, 14, 28, 0.86);
+}
+
+.game-card-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.game-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.05rem;
+}
+
+.game-star-btn {
+  border: 0;
+  background: transparent;
+  padding: 0.1rem 0.12rem;
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.32);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.12s ease, transform 0.12s ease;
+}
+
+.game-star-btn.is-filled {
+  color: #fbbf24;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.game-star-btn:active {
+  transform: scale(1.2);
+}

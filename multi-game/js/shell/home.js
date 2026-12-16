@@ -1,7 +1,12 @@
 import { mountShellNav } from "./nav.js";
 import { navigateInShell, ROOM_PATH } from "./site-url.js";
 import { singleDeviceGames, p2pGames, needsPlayerPicker, buildGameLaunch, getGame, resolveGameImageUrl } from "../core/catalog.js";
-import { isBetaEnabled } from "../core/prefs.js";
+import {
+  getGameRating,
+  isBetaEnabled,
+  isGammaEnabled,
+  setGameRating,
+} from "../core/prefs.js";
 import { getDisplayName } from "../core/storage.js";
 
 /**
@@ -41,6 +46,7 @@ export function initHome() {
     // Render game list
     const visibilityOpts = {
       betaEnabled: isBetaEnabled(),
+      gammaEnabled: isGammaEnabled(),
       displayName: getDisplayName(),
     };
     const games =
@@ -59,8 +65,19 @@ export function initHome() {
       li.dataset.gameId = g.id;
 
       const imgUrl = resolveGameImageUrl(g, "");
-      const primaryTag = g.beta ? "Beta" : g.tags?.[0] || "Game";
-      const tagClass = g.beta ? "game-info-tag is-beta" : "game-info-tag";
+      const primaryTag = g.gamma ? "Gamma" : g.beta ? "Beta" : g.tags?.[0] || "Game";
+      const tagClass = g.gamma
+        ? "game-info-tag is-gamma"
+        : g.beta
+          ? "game-info-tag is-beta"
+          : "game-info-tag";
+      const rating = getGameRating(g.id, g.rating ?? 0);
+      const starsHtml = [1, 2, 3, 4, 5]
+        .map(
+          (n) =>
+            `<button type="button" class="game-star-btn${n <= rating ? " is-filled" : ""}" data-star="${n}" aria-label="${n} van 5 sterren voor ${g.title}">★</button>`,
+        )
+        .join("");
 
       let badgeText = "";
 
@@ -86,11 +103,29 @@ export function initHome() {
           ${imgUrl ? `<img src="${imgUrl}" alt="${g.title}" class="game-info-thumb" loading="lazy" />` : ""}
           <span class="${tagClass}">${primaryTag}</span>
           <div class="game-card-overlay">
-            <strong>${g.title}</strong>
+            <div class="game-card-title-block">
+              <strong>${g.title}</strong>
+              <div class="game-stars" role="group" aria-label="Beoordeling ${g.title}">${starsHtml}</div>
+            </div>
             <span class="game-info-badge">${badgeText}</span>
           </div>
         </div>
       `;
+
+      // Star rating click handler (does not launch game)
+      li.querySelectorAll(".game-star-btn").forEach((starBtn) => {
+        starBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const chosen = Number(starBtn.getAttribute("data-star") || 0);
+          const current = getGameRating(g.id, g.rating ?? 0);
+          const next = chosen === current ? 0 : chosen;
+          setGameRating(g.id, next);
+          li.querySelectorAll(".game-star-btn").forEach((b) => {
+            const val = Number(b.getAttribute("data-star") || 0);
+            b.classList.toggle("is-filled", val <= next);
+          });
+        });
+      });
 
       // Click handler
       const handleActivation = () => {

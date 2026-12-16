@@ -21,7 +21,9 @@
  *   maxPlayers: number,
  *   blurb: string,
  *   tags?: string[],
+ *   rating?: number,
  *   beta?: boolean,
+ *   gamma?: boolean,
  *   unlockNames?: string[],
  *   embedded?: EmbeddedManifest,
  *   singleDevice?: SingleDeviceConfig,
@@ -274,20 +276,24 @@ export function roomReadyGames(count) {
 }
 
 /**
- * Bepaal of een spel zichtbaar is op basis van Beta-toggle en (optioneel) spelersnaam.
+ * Bepaal of een spel zichtbaar is op basis van Beta/Gamma-toggles en (optioneel) spelersnaam.
  * - Gewone spellen zijn altijd zichtbaar.
- * - Beta-spellen (`beta: true`) zijn zichtbaar wanneer `betaEnabled` aan staat of
- *   wanneer de spelersnaam "beta" bevat.
+ * - Beta-spellen (`beta: true`, wel speelbaar maar niet af) zijn zichtbaar wanneer
+ *   `betaEnabled` aan staat of wanneer de spelersnaam "beta" bevat.
+ * - Gamma-spellen (`gamma: true`, nog niet speelbaar) zijn zichtbaar wanneer
+ *   `gammaEnabled` aan staat of wanneer de spelersnaam "gamma" bevat.
  * - Spellen met `unlockNames` zijn zichtbaar wanneer de spelersnaam overeenkomt.
  * @param {GameEntry} game
- * @param {{ betaEnabled?: boolean, displayName?: string }} [opts]
+ * @param {{ betaEnabled?: boolean, gammaEnabled?: boolean, displayName?: string }} [opts]
  * @returns {boolean}
  */
 export function isGameVisible(game, opts = {}) {
   if (!game) return false;
   const betaEnabled = Boolean(opts?.betaEnabled);
+  const gammaEnabled = Boolean(opts?.gammaEnabled);
   const nameLower = String(opts?.displayName || "").trim().toLowerCase();
   const hasBetaName = nameLower.includes("beta");
+  const hasGammaName = nameLower.includes("gamma");
 
   const hasUnlockNames =
     Array.isArray(game.unlockNames) && game.unlockNames.length > 0;
@@ -299,6 +305,9 @@ export function isGameVisible(game, opts = {}) {
       return target.length > 0 && nameLower.includes(target);
     });
 
+  if (game.gamma === true) {
+    return gammaEnabled || hasGammaName || matchesUnlockName;
+  }
   if (game.beta === true) {
     return betaEnabled || hasBetaName || matchesUnlockName;
   }
@@ -310,7 +319,7 @@ export function isGameVisible(game, opts = {}) {
 
 /**
  * Spellen die op single device (lokaal) gespeeld kunnen worden.
- * @param {{ betaEnabled?: boolean, displayName?: string }} [opts]
+ * @param {{ betaEnabled?: boolean, gammaEnabled?: boolean, displayName?: string }} [opts]
  * @returns {GameEntry[]}
  */
 export function singleDeviceGames(opts = {}) {
@@ -321,7 +330,7 @@ export function singleDeviceGames(opts = {}) {
 
 /**
  * Spellen die peer-to-peer in een room gestart kunnen worden.
- * @param {{ betaEnabled?: boolean, displayName?: string }} [opts]
+ * @param {{ betaEnabled?: boolean, gammaEnabled?: boolean, displayName?: string }} [opts]
  * @returns {GameEntry[]}
  */
 export function p2pGames(opts = {}) {
