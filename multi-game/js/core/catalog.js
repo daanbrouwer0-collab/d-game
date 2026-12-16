@@ -41,6 +41,7 @@ export const GAMES = [
     maxPlayers: 5,
     blurb: "RoboRally — programmeer je robot over de checkpoints. Race live tegen elkaar!",
     tags: ["bordspel", "tactisch", "populair"],
+    rating: 5,
     embedded: {
       entry: "js/embedded.js",
       syncProfile: "snapshot",
@@ -65,6 +66,7 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: "Synthwave 3D racer — scheur over neonbanen en zet toptijden neer.",
     tags: ["arcade", "solo", "3d"],
+    rating: 5,
     singleDevice: {
       supported: true,
       playerOptions: [
@@ -81,6 +83,7 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: 'Bouw je droomrobot binnen het bouwbudget, uitgerust met zichtkegels & radar om vijanden te vinden achter obstakels! Koop achteruit- en zijwaartse-upgrades voor realistische besturing. Beheer munitie & batterij, verken 6 terrein-arena\'s vol obstakels en versla 10 bazen in het kampioenschap!',
     tags: ["arena", "solo", "tactisch"],
+    rating: 3,
     singleDevice: {
       supported: true,
       playerOptions: [
@@ -97,6 +100,7 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: "Los op in Match-3 puzzels met goddelijke power-ups! Herover 20 levels vol mythologische obstakels en herbouw het Griekse heiligdom samen met Daedalus & Athena.",
     tags: ["puzzel", "match-3", "solo"],
+    rating: 2,
     singleDevice: {
       supported: true,
       playerOptions: [
@@ -113,6 +117,7 @@ export const GAMES = [
     maxPlayers: 1,
     blurb: "Hex tower defense — verdedig je kasteel met torens en upgrades.",
     tags: ["defense", "solo", "tactisch"],
+    rating: 5,
     singleDevice: {
       supported: true,
       playerOptions: [
@@ -129,6 +134,7 @@ export const GAMES = [
     maxPlayers: 6,
     blurb: "Klassiek spiraalbord (63 vakjes) — tot 6 spelers via room of hotseat.",
     tags: ["bordspel", "lobby"],
+    beta: true,
     embedded: {
       entry: "embedded.js",
       syncProfile: "event-log",
@@ -154,6 +160,7 @@ export const GAMES = [
     maxPlayers: 2,
     blurb: "4×4 met geblokkeerde vakjes — 3 op rij of kolom. Snel en tactisch.",
     tags: ["snel", "2 spelers"],
+    rating: 1,
     embedded: {
       entry: "embedded.js",
       syncProfile: "event-log",
@@ -175,6 +182,8 @@ export const GAMES = [
     maxPlayers: 2,
     blurb: "7×6 zwaartekracht-duel tegen Slimme Bot, hotseat of via een room.",
     tags: ["tactisch", "2 spelers"],
+    rating: 1,
+    gamma: true,
     embedded: {
       entry: "embedded.js",
       syncProfile: "event-log",
@@ -197,6 +206,7 @@ export const GAMES = [
     maxPlayers: 4,
     blurb: "Dots & Boxes met combo-kettingen — tegen Slimme Bot, hotseat of room.",
     tags: ["bordspel", "combo"],
+    gamma: true,
     embedded: {
       entry: "embedded.js",
       syncProfile: "event-log",
@@ -221,6 +231,7 @@ export const GAMES = [
     maxPlayers: 4,
     blurb: "3D-kaarten met streak-bonussen — solo, hotseat of multiplayer in room.",
     tags: ["geheugen", "snel"],
+    gamma: true,
     embedded: {
       entry: "embedded.js",
       syncProfile: "event-log",

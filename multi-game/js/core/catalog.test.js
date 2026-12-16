@@ -16,29 +16,38 @@ import {
 } from "../shell/site-url.js";
 
 describe("Catalog singleDevice & p2p helpers", () => {
-  it("singleDeviceGames returns all games with supported !== false", () => {
-    const list = singleDeviceGames();
-    assert.ok(Array.isArray(list));
-    // All current games support single device, so it should equal GAMES length
-    assert.equal(list.length, GAMES.length);
-    for (const game of list) {
+  it("singleDeviceGames filters beta/gamma by default and returns all when enabled", () => {
+    const regular = singleDeviceGames();
+    assert.ok(Array.isArray(regular));
+    assert.equal(regular.length, 6);
+    assert.ok(!regular.some((g) => g.beta || g.gamma));
+
+    const withBeta = singleDeviceGames({ betaEnabled: true });
+    assert.equal(withBeta.length, 7);
+    assert.ok(withBeta.some((g) => g.id === "ganzenbord"));
+
+    const all = singleDeviceGames({ betaEnabled: true, gammaEnabled: true });
+    assert.equal(all.length, GAMES.length);
+    for (const game of all) {
       assert.notEqual(game.singleDevice?.supported, false);
     }
   });
 
-  it("p2pGames returns only games with embedded.roomReady === true", () => {
-    const list = p2pGames();
-    assert.ok(Array.isArray(list));
-    // Check that all returned games have roomReady true
-    for (const game of list) {
+  it("p2pGames returns only roomReady games respecting beta/gamma", () => {
+    const regular = p2pGames();
+    assert.ok(Array.isArray(regular));
+    for (const game of regular) {
       assert.equal(game.embedded?.roomReady, true);
+      assert.ok(!game.beta && !game.gamma);
     }
 
-    // Verify some known p2p and non-p2p games
-    const ids = list.map((g) => g.id);
+    const ids = regular.map((g) => g.id);
     assert.ok(ids.includes("robotrun"));
     assert.ok(ids.includes("tic-tac-toe"));
     assert.ok(!ids.includes("neon-racer"));
+
+    const allP2p = p2pGames({ betaEnabled: true, gammaEnabled: true });
+    assert.equal(allP2p.length, 6);
   });
 
   it("needsPlayerPicker returns true if playerOptions.length > 1", () => {
