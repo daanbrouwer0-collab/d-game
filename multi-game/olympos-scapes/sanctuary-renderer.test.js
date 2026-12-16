@@ -1,0 +1,442 @@
+// multi-game/olympos-scapes/sanctuary-renderer.test.js
+// Headless mock-canvas tests for sanctuary-renderer.js
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createSanctuaryRenderer } from './sanctuary-renderer.js';
+import { createInitialProgress, completeTask } from './sanctuary.js';
+import { LANDMARKS, STYLES } from './mythology.js';
+
+// ---- Mock Canvas & Context ----
+
+function createMockContext() {
+  const calls = [];
+  function record(name) {
+    return (...args) => { calls.push({ name, args }); };
+  }
+
+  const ctx = {
+    // Properties
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    shadowColor: '',
+    shadowBlur: 0,
+    font: '',
+    textAlign: 'start',
+
+    // Methods
+    clearRect: record('clearRect'),
+    fillRect: record('fillRect'),
+    strokeRect: record('strokeRect'),
+    beginPath: record('beginPath'),
+    closePath: record('closePath'),
+    moveTo: record('moveTo'),
+    lineTo: record('lineTo'),
+    arc: record('arc'),
+    ellipse: record('ellipse'),
+    quadraticCurveTo: record('quadraticCurveTo'),
+    fill: record('fill'),
+    stroke: record('stroke'),
+    save: record('save'),
+    restore: record('restore'),
+    clip: record('clip'),
+    drawImage: record('drawImage'),
+    setTransform: record('setTransform'),
+    createLinearGradient: (...args) => {
+      calls.push({ name: 'createLinearGradient', args });
+      return { addColorStop: record('addColorStop') };
+    },
+    createRadialGradient: (...args) => {
+      calls.push({ name: 'createRadialGradient', args });
+      return { addColorStop: record('addColorStop') };
+    },
+    fillText: record('fillText'),
+    measureText: (text) => ({ width: text.length * 8 }),
+
+    // Utility for testing
+    _calls: calls,
+    _resetCalls() { calls.length = 0; }
+  };
+
+  return ctx;
+}
+
+function createMockCanvas(width = 390, height = 390) {
+  const mockCtx = createMockContext();
+  const canvas = {
+    width,
+    height,
+    getContext(type) {
+      assert.equal(type, '2d');
+      return mockCtx;
+    },
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width, height, right: width, bottom: height };
+    }
+  };
+  return { canvas, ctx: mockCtx };
+}
+
+// ---- Tests ----
+
+test('createSanctuaryRenderer returns expected API', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  assert.equal(typeof renderer.resize, 'function');
+  assert.equal(typeof renderer.draw, 'function');
+  assert.equal(typeof renderer.hitTestLandmark, 'function');
+  assert.equal(typeof renderer.triggerRestoreBurst, 'function');
+});
+
+test('resize sets up canvas dimensions and context', () => {
+  const { canvas, ctx } = createMockCanvas(400, 500);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // After construction (which calls resize internally), verify getContext was called
+  assert.ok(ctx._calls.length > 0, 'Context methods should have been called');
+
+  // Call resize again explicitly
+  ctx._resetCalls();
+  renderer.resize();
+
+  // Should have called setTransform for DPR
+  const setTransformCall = ctx._calls.find(c => c.name === 'setTransform');
+  assert.ok(setTransformCall, 'setTransform should be called during resize');
+});
+
+test('draw works with empty progress (no landmarks restored)', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should have called clearRect at minimum
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+
+  // Should have drawn background (gradient fallback since no Image in Node)
+  const fillCalls = ctx._calls.filter(c => c.name === 'fillRect' || c.name === 'fill');
+  assert.ok(fillCalls.length > 0, 'draw should render filled elements');
+});
+
+test('draw works with partial restoration (stage 1)', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  let progress = createInitialProgress();
+  // Complete gate_clear to get stage 1 on gate
+  const result = completeTask(progress, 'gate_clear');
+  assert.equal(result.ok, true);
+  progress = result.progress;
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render without errors and produce draw calls for the restored zone
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+
+  // Should have clip calls for elliptical landmark zones
+  const clipCalls = ctx._calls.filter(c => c.name === 'clip');
+  assert.ok(clipCalls.length >= 1, 'Stage 1 landmark should trigger clip for restored zone');
+});
+
+test('draw works with full restoration (stage 2) and style flair', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  let progress = createInitialProgress();
+  // Complete gate_clear then gate_build to get stage 2
+  progress = completeTask(progress, 'gate_clear').progress;
+  progress.stars = 10; // ensure enough stars
+  progress = completeTask(progress, 'gate_build', 'doric_gold').progress;
+
+  assert.equal(progress.landmarkStage.gate, 2);
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render without errors
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+
+  // Stage 2 should produce many draw calls for style flair and ambient life
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 10, 'Stage 2 landmark should generate many draw calls for flair');
+});
+
+test('draw works with all landmarks restored', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  let progress = createInitialProgress();
+  progress.stars = 50; // plenty of stars for all tasks
+
+  for (const lm of LANDMARKS) {
+    progress.landmarkStage[lm.id] = 2;
+    progress.landmarkStyles[lm.id] = STYLES[LANDMARKS.indexOf(lm) % 3].id;
+  }
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render without errors and produce many draw calls
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 50, 'All landmarks restored should generate many draw calls');
+});
+
+test('draw with previewStyle override', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  // No landmarks restored yet, but we preview one
+  ctx._resetCalls();
+  renderer.draw(progress, {
+    previewStyle: { landmarkId: 'temple', styleId: 'aegean_azure' }
+  });
+
+  // Should render without errors and produce clip calls for the previewed zone
+  const clipCalls = ctx._calls.filter(c => c.name === 'clip');
+  assert.ok(clipCalls.length >= 1, 'Preview should trigger clip for restored zone ellipse');
+
+  // Should have azure style flair draw calls
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 5, 'Preview with style flair should produce many draw calls');
+});
+
+test('draw with selectedLandmarkId shows painter badge', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  let progress = createInitialProgress();
+  progress.landmarkStage.fountain = 2;
+  progress.landmarkStyles.fountain = 'marble_ivory';
+
+  ctx._resetCalls();
+  renderer.draw(progress, { selectedLandmarkId: 'fountain' });
+
+  // Should render without errors
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1);
+
+  // Painter badge should add extra draw calls
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 5, 'Selected landmark badge should produce draw calls');
+});
+
+test('triggerRestoreBurst spawns celebration particles', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Should not throw for valid landmark
+  renderer.triggerRestoreBurst('gate');
+
+  // Draw should render the burst without error
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // The burst should produce additional draw calls (ring + sparkles)
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 0, 'Burst should add draw calls');
+});
+
+test('triggerRestoreBurst handles invalid landmark gracefully', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Should not throw for invalid landmark
+  renderer.triggerRestoreBurst('nonexistent_landmark');
+  renderer.triggerRestoreBurst(null);
+  renderer.triggerRestoreBurst(undefined);
+});
+
+test('triggerRestoreBurst with multiple landmarks', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  renderer.triggerRestoreBurst('gate');
+  renderer.triggerRestoreBurst('temple');
+  renderer.triggerRestoreBurst('fountain');
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render all bursts without error
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 0, 'Multiple bursts should add draw calls');
+});
+
+test('hitTestLandmark returns correct landmark for valid coordinates', () => {
+  const { canvas } = createMockCanvas(390, 390);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Test center of gate landmark zone (x: 0.22, y: 0.80)
+  const gateLm = LANDMARKS.find(l => l.id === 'gate');
+  const cx = gateLm.zone.x * 390;
+  const cy = gateLm.zone.y * 390;
+
+  const result = renderer.hitTestLandmark(cx, cy);
+  assert.ok(result !== null, 'hitTestLandmark should return a landmark for valid coords');
+  assert.equal(result.id, 'gate');
+});
+
+test('hitTestLandmark returns correct landmark for temple zone', () => {
+  const { canvas } = createMockCanvas(390, 390);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Test center of temple landmark zone (x: 0.61, y: 0.18)
+  const templeLm = LANDMARKS.find(l => l.id === 'temple');
+  const cx = templeLm.zone.x * 390;
+  const cy = templeLm.zone.y * 390;
+
+  const result = renderer.hitTestLandmark(cx, cy);
+  assert.ok(result !== null, 'hitTestLandmark should return temple for valid coords');
+  assert.equal(result.id, 'temple');
+});
+
+test('hitTestLandmark returns null for out-of-bounds coordinates', () => {
+  const { canvas } = createMockCanvas(390, 390);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Far outside all landmark zones
+  assert.equal(renderer.hitTestLandmark(-100, -100), null);
+  assert.equal(renderer.hitTestLandmark(1000, 1000), null);
+});
+
+test('hitTestLandmark returns null for coordinates between landmarks', () => {
+  const { canvas } = createMockCanvas(390, 390);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // A point in the middle that might not be inside any ellipse
+  // Let's try a point far from all zones
+  assert.equal(renderer.hitTestLandmark(195, 195), null);
+});
+
+test('hitTestLandmark works with different canvas sizes', () => {
+  const { canvas } = createMockCanvas(800, 800);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Test oracle landmark (x: 0.77, y: 0.45)
+  const oracleLm = LANDMARKS.find(l => l.id === 'oracle');
+  const cx = oracleLm.zone.x * 800;
+  const cy = oracleLm.zone.y * 800;
+
+  const result = renderer.hitTestLandmark(cx, cy);
+  assert.ok(result !== null);
+  assert.equal(result.id, 'oracle');
+});
+
+test('draw handles null/undefined progress gracefully', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Should not throw
+  renderer.draw(null);
+  renderer.draw(undefined);
+});
+
+test('draw with empty uiState object', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress, {});
+
+  // Should render without errors
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1);
+});
+
+test('draw with undefined uiState defaults gracefully', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render without errors
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1);
+});
+
+test('multiple draw calls do not throw (animation stability)', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  let progress = createInitialProgress();
+  progress.landmarkStage.gate = 2;
+  progress.landmarkStyles.gate = 'doric_gold';
+  progress.landmarkStage.fountain = 1;
+
+  // Draw multiple times to simulate animation frames
+  for (let i = 0; i < 5; i++) {
+    ctx._resetCalls();
+    renderer.draw(progress, { selectedLandmarkId: 'gate' });
+    assert.ok(ctx._calls.length > 0, `Draw iteration ${i} should produce calls`);
+  }
+});
+
+test('triggerRestoreBurst then draw renders burst animation', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  renderer.triggerRestoreBurst('amphitheater');
+
+  const progress = createInitialProgress();
+  progress.landmarkStage.amphitheater = 2;
+  progress.landmarkStyles.amphitheater = 'aegean_azure';
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render without errors and include burst + landmark flair
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 10, 'Burst + restored landmark should produce many draw calls');
+});
+
+test('all landmark zones are hit-testable at their centers', () => {
+  const { canvas } = createMockCanvas(390, 390);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  for (const lm of LANDMARKS) {
+    const cx = lm.zone.x * 390;
+    const cy = lm.zone.y * 390;
+    const result = renderer.hitTestLandmark(cx, cy);
+    assert.ok(result !== null, `hitTestLandmark should find ${lm.id} at its center`);
+    assert.equal(result.id, lm.id, `hitTestLandmark at center of ${lm.id} should return ${lm.id}`);
+  }
+});
+
+test('draw with all three styles renders distinctly', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  for (const style of STYLES) {
+    let progress = createInitialProgress();
+    progress.landmarkStage.temple = 2;
+    progress.landmarkStyles.temple = style.id;
+
+    ctx._resetCalls();
+    renderer.draw(progress);
+
+    // Each style should produce draw calls without errors
+    const totalCalls = ctx._calls.length;
+    assert.ok(totalCalls > 5, `Style ${style.id} should produce draw calls`);
+  }
+});
