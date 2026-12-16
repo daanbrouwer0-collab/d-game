@@ -1199,69 +1199,99 @@ html.page-ganzenbord body {
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 1rem;
+  grid-template-columns: 1fr;
+  gap: 0.9rem;
+}
+
+@media (min-width: 480px) {
+  .game-info-list {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .game-info-list .game-info-card {
-  display: flex;
-  flex-direction: column;
+  display: block;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-panel);
+  border-radius: 14px;
+  background: #151924;
   overflow: hidden;
   transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-@media (min-width: 480px) {
-  .game-info-list .game-info-card {
-    flex-direction: row;
-  }
-}
-
 .game-info-list .game-info-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   transform: translateY(-2px);
 }
 
 .game-info-thumb-wrap {
   position: relative;
   width: 100%;
-  height: 130px;
+  aspect-ratio: 16 / 10;
+  min-height: 195px;
   background: #151924;
   overflow: hidden;
-  flex-shrink: 0;
-}
-
-@media (min-width: 480px) {
-  .game-info-thumb-wrap {
-    width: 140px;
-    height: auto;
-    min-height: 120px;
-  }
 }
 
 .game-info-thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
+  transition: transform 0.25s ease;
+}
+
+.game-info-list .game-info-card:hover .game-info-thumb {
+  transform: scale(1.03);
 }
 
 .game-info-tag {
   position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
-  font-size: 0.72rem;
+  top: 0.55rem;
+  left: 0.55rem;
+  font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 0.15rem 0.45rem;
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.85);
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
   backdrop-filter: blur(4px);
   color: #38bdf8;
   border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.game-card-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 2.2rem 0.85rem 0.75rem;
+  background: linear-gradient(
+    to top,
+    rgba(13, 17, 27, 0.94) 0%,
+    rgba(13, 17, 27, 0.58) 58%,
+    transparent 100%
+  );
+}
+
+.game-card-overlay strong {
+  font-size: 1.12rem;
+  line-height: 1.2;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.game-card-overlay .game-info-badge {
+  background: rgba(15, 23, 42, 0.8);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(4px);
 }
 
 .game-info-content {

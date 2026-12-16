@@ -53,38 +53,31 @@ export function initHome() {
       const primaryTag = g.tags?.[0] || "Game";
 
       let badgeText = "";
-      let actionText = "";
 
       if (activeTab === "single") {
         const opts = g.singleDevice?.playerOptions || [];
         if (opts.length === 1) {
           badgeText = `${opts[0].players} speler${opts[0].players > 1 ? "s" : ""}`;
-          actionText = "Direct spelen";
         } else {
           const minP = Math.min(...opts.map((o) => o.players));
           const maxP = Math.max(...opts.map((o) => o.players));
           badgeText = `${minP}–${maxP} spelers`;
-          actionText = "Kies spelers";
         }
       } else {
-        // p2p tab
-        badgeText = `Room starten · ${g.minPlayers}–${g.maxPlayers} spelers`;
-        actionText = "Start room";
+        badgeText =
+          g.minPlayers === g.maxPlayers
+            ? `Room · ${g.minPlayers} spelers`
+            : `Room · ${g.minPlayers}–${g.maxPlayers}`;
       }
 
+      li.setAttribute("aria-label", `${g.title} — ${badgeText}`);
       li.innerHTML = `
         <div class="game-info-thumb-wrap">
           ${imgUrl ? `<img src="${imgUrl}" alt="${g.title}" class="game-info-thumb" loading="lazy" />` : ""}
           <span class="game-info-tag">${primaryTag}</span>
-        </div>
-        <div class="game-info-content">
-          <div class="game-info-body">
-            <div class="game-info-title-row">
-              <strong>${g.title}</strong>
-              <span class="game-info-badge">${badgeText}</span>
-            </div>
-            <p class="game-info-blurb">${g.blurb}</p>
-            <span class="game-meta-line">${actionText}</span>
+          <div class="game-card-overlay">
+            <strong>${g.title}</strong>
+            <span class="game-info-badge">${badgeText}</span>
           </div>
         </div>
       `;
