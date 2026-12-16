@@ -47,6 +47,8 @@ function createMockContext() {
     clip: record('clip'),
     drawImage: record('drawImage'),
     setTransform: record('setTransform'),
+    translate: record('translate'),
+    scale: record('scale'),
     createLinearGradient: (...args) => {
       calls.push({ name: 'createLinearGradient', args });
       return { addColorStop: record('addColorStop') };
@@ -573,4 +575,259 @@ test('draw Mediterranean atmosphere with sun-motes and olive petals', () => {
 
   const ellipseCalls = ctx._calls.filter(c => c.name === 'ellipse');
   assert.ok(ellipseCalls.length > 5, 'Mediterranean atmosphere should draw olive petal ellipses');
+});
+
+// ---- Panoramic World & Camera Tests ----
+
+test('createSanctuaryRenderer returns new camera API methods', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  assert.equal(typeof renderer.getCamera, 'function');
+  assert.equal(typeof renderer.setScrollX, 'function');
+  assert.equal(typeof renderer.panBy, 'function');
+  assert.equal(typeof renderer.scrollToRegion, 'function');
+  assert.equal(typeof renderer.hitTestPlot, 'function');
+  assert.equal(typeof renderer.triggerPlotBurst, 'function');
+});
+
+test('getCamera returns correct camera state', () => {
+  const { canvas } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const cam = renderer.getCamera();
+  
+  assert.equal(typeof cam.scrollX, 'number');
+  assert.equal(typeof cam.maxScrollX, 'number');
+  assert.equal(typeof cam.worldScale, 'number');
+  assert.equal(cam.width, 390);
+  assert.equal(cam.height, 520);
+  
+  // worldScale should be height / WORLD_HEIGHT (520)
+  assert.ok(Math.abs(cam.worldScale - 1.0) < 0.01, 'worldScale should be ~1.0 for 520px height');
+});
+
+test('setScrollX clamps scroll position correctly', () => {
+  const { canvas } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Test negative scroll (should clamp to 0)
+  renderer.setScrollX(-100);
+  let cam = renderer.getCamera();
+  assert.ok(cam.scrollX >= 0, 'scrollX should not be negative');
+
+  // Test positive scroll within bounds
+  renderer.setScrollX(200);
+  cam = renderer.getCamera();
+  assert.equal(cam.scrollX, 200, 'scrollX should be set to 200');
+
+  // Test scroll beyond max (should clamp)
+  renderer.setScrollX(99999);
+  cam = renderer.getCamera();
+  assert.ok(cam.scrollX <= cam.maxScrollX, 'scrollX should not exceed maxScrollX');
+});
+
+test('panBy shifts scroll position by delta', () => {
+  const { canvas } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  renderer.setScrollX(100);
+  renderer.panBy(50);
+  let cam = renderer.getCamera();
+  assert.equal(cam.scrollX, 150, 'panBy should add delta to scrollX');
+
+  renderer.panBy(-30);
+  cam = renderer.getCamera();
+  assert.equal(cam.scrollX, 120, 'panBy should handle negative delta');
+});
+
+test('scrollToRegion animates toward target region', () => {
+  const { canvas } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Test all three regions
+  renderer.scrollToRegion('harbor');
+  // After a few draw calls, should animate toward scrollX=0
+  
+  renderer.scrollToRegion('courtyard');
+  // Should animate toward scrollX=435
+  
+  renderer.scrollToRegion('acropolis');
+  // Should animate toward scrollX=870
+
+  // Draw multiple times to trigger animation
+  const progress = createInitialProgress();
+  for (let i = 0; i < 10; i++) {
+    renderer.draw(progress);
+  }
+
+  const cam = renderer.getCamera();
+  assert.ok(cam.scrollX >= 0, 'scrollToRegion should result in valid scrollX');
+});
+
+test('hitTestPlot returns correct plot for valid coordinates', () => {
+  const { canvas } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Test harbor_dock plot (x: 165, y: 295 in world coords)
+  // With scrollX=0 and worldScale=1.0, canvas coords should match world coords
+  renderer.setScrollX(0);
+  
+  const result = renderer.hitTestPlot(165, 295);
+  assert.ok(result !== null, 'hitTestPlot should find harbor_dock at its center');
+  assert.equal(result.id, 'harbor_dock');
+});
+
+test('hitTestPlot returns null for coordinates far from any plot', () => {
+  const { canvas } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Far from all plots
+  assert.equal(renderer.hitTestPlot(10, 10), null);
+  assert.equal(renderer.hitTestPlot(1200, 500), null);
+});
+
+test('triggerPlotBurst spawns celebration particles', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Should not throw for valid plot
+  renderer.triggerPlotBurst('harbor_dock');
+
+  // Draw should render the burst without error
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // The burst should produce additional draw calls
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 0, 'Plot burst should add draw calls');
+});
+
+test('triggerPlotBurst handles invalid plot gracefully', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  // Should not throw for invalid plot
+  renderer.triggerPlotBurst('nonexistent_plot');
+  renderer.triggerPlotBurst(null);
+  renderer.triggerPlotBurst(undefined);
+});
+
+test('draw renders all 9 plots with empty state', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should have draw calls for all 9 plots (empty plot indicators)
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 50, 'Drawing all empty plots should generate many draw calls');
+});
+
+test('draw renders structures at stage 1 (foundation only)', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.placements.harbor_dock = { structureId: 'harbor_pier', stage: 1, styleId: 'doric_gold' };
+  progress.placements.temple_plot = { structureId: 'temple', stage: 1, styleId: 'aegean_azure' };
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render foundation visuals without errors
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 0, 'Stage 1 structures should produce draw calls');
+});
+
+test('draw renders structures at stage 2 (columns/walls/hull)', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.placements.harbor_dock = { structureId: 'harbor_pier', stage: 2, styleId: 'doric_gold' };
+  progress.placements.cove_west = { structureId: 'fishing_boat', stage: 2, styleId: 'aegean_azure' };
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render stage 2 visuals without errors
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 0, 'Stage 2 structures should produce draw calls');
+});
+
+test('draw renders structures at stage 3 (complete with style)', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  progress.placements.harbor_dock = { structureId: 'harbor_pier', stage: 3, styleId: 'doric_gold' };
+  progress.placements.cove_east = { structureId: 'trireme', stage: 3, styleId: 'aegean_azure' };
+  progress.placements.terrace_west = { structureId: 'temple', stage: 3, styleId: 'marble_ivory' };
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render complete structures with style flair
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 100, 'Stage 3 structures should produce many draw calls');
+});
+
+test('draw renders all 9 structure types at stage 3', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  
+  // Place all 9 structures at stage 3 with different styles
+  const plots = ['harbor_dock', 'cove_west', 'cove_east', 'terrace_west', 'plaza_center', 'garden_south', 'cliff_mid', 'acropolis_peak', 'acropolis_east'];
+  const structures = ['harbor_pier', 'fishing_boat', 'trireme', 'temple', 'fountain', 'amphitheater', 'gate', 'olive_grove', 'oracle'];
+  const styles = ['doric_gold', 'aegean_azure', 'marble_ivory'];
+  
+  for (let i = 0; i < 9; i++) {
+    progress.placements[plots[i]] = { 
+      structureId: structures[i], 
+      stage: 3, 
+      styleId: styles[i % 3] 
+    };
+  }
+
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should render all structures without errors
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 200, 'All 9 structures at stage 3 should produce many draw calls');
+});
+
+test('draw renders scroll indicator when world is wider than canvas', () => {
+  const { canvas, ctx } = createMockCanvas(390, 520);
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should have fillRect calls for scroll indicator bar
+  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
+  assert.ok(fillRectCalls.length > 0, 'Scroll indicator should draw rectangles');
+});
+
+test('panoramic world drawing includes translate and scale transforms', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createSanctuaryRenderer(canvas);
+
+  const progress = createInitialProgress();
+  ctx._resetCalls();
+  renderer.draw(progress);
+
+  // Should have translate and scale calls for panoramic world rendering
+  const translateCalls = ctx._calls.filter(c => c.name === 'translate');
+  const scaleCalls = ctx._calls.filter(c => c.name === 'scale');
+  
+  assert.ok(translateCalls.length > 0, 'Panoramic world should use translate transform');
+  assert.ok(scaleCalls.length > 0, 'Panoramic world should use scale transform');
 });

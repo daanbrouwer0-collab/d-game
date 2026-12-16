@@ -3,6 +3,7 @@
 
 import { LANDMARKS, STYLES, getStyle } from './mythology.js';
 import { getAvailableTasks } from './sanctuary.js';
+import { WORLD_WIDTH, WORLD_HEIGHT, SANCTUARY_PLOTS, BUILDABLE_STRUCTURES } from './mythology.js';
 
 /**
  * Create a sanctuary renderer bound to a canvas element.
@@ -19,8 +20,10 @@ export function createSanctuaryRenderer(canvas) {
   // Background images (loaded lazily, only in browser)
   let ruinsImage = null;
   let restoredImage = null;
+  let coverImage = null;
   let ruinsLoaded = false;
   let restoredLoaded = false;
+  let coverLoaded = false;
 
   // Restore burst animation state
   let bursts = [];
@@ -28,6 +31,11 @@ export function createSanctuaryRenderer(canvas) {
 
   // Animation time tracking
   let animTime = 0;
+
+  // Camera/panning state for panoramic world
+  let scrollX = 0;
+  let targetScrollX = null;
+  let panVelocity = 0;
 
   // Attempt to load background images (browser only)
   if (typeof Image !== 'undefined') {
@@ -40,6 +48,11 @@ export function createSanctuaryRenderer(canvas) {
     restoredImage.onload = () => { restoredLoaded = true; };
     restoredImage.onerror = () => { restoredLoaded = false; };
     restoredImage.src = './assets/sanctuary-restored.jpg';
+
+    coverImage = new Image();
+    coverImage.onload = () => { coverLoaded = true; };
+    coverImage.onerror = () => { coverLoaded = false; };
+    coverImage.src = './assets/cover.jpg';
   }
 
   // ---- Resize ----
@@ -536,12 +549,15 @@ export function createSanctuaryRenderer(canvas) {
     if (!ctx) return;
 
     const now = Date.now();
+    const worldScale = height / WORLD_HEIGHT;
     bursts = bursts.filter(b => now - b.startTime < BURST_LIFETIME);
 
     for (const burst of bursts) {
       const elapsed = now - burst.startTime;
       const progress = elapsed / BURST_LIFETIME;
       const alpha = 1.0 - progress;
+      const bx = burst.isWorld ? (burst.x * worldScale - scrollX) : burst.x;
+      const by = burst.isWorld ? (burst.y * worldScale) : burst.y;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -551,7 +567,7 @@ export function createSanctuaryRenderer(canvas) {
       ctx.strokeStyle = '#ffd700';
       ctx.lineWidth = 3 * (1 - progress);
       ctx.beginPath();
-      ctx.arc(burst.x, burst.y, ringRadius, 0, Math.PI * 2);
+      ctx.arc(bx, by, ringRadius, 0, Math.PI * 2);
       ctx.stroke();
 
       // Golden marble sparkles
@@ -559,8 +575,8 @@ export function createSanctuaryRenderer(canvas) {
       for (let i = 0; i < sparkleCount; i++) {
         const angle = (Math.PI * 2 / sparkleCount) * i + burst.startTime * 0.001;
         const dist = ringRadius * 0.8;
-        const sx = burst.x + Math.cos(angle) * dist;
-        const sy = burst.y + Math.sin(angle) * dist;
+        const sx = bx + Math.cos(angle) * dist;
+        const sy = by + Math.sin(angle) * dist;
         const size = 3 * (1 - progress);
 
         ctx.fillStyle = '#fffacd';
@@ -605,7 +621,1175 @@ export function createSanctuaryRenderer(canvas) {
     ctx.restore();
   }
 
+  // ---- Panoramic World Rendering ----
+
+  function drawFeatheredImage(img, sx, sy, sw, sh, dx, dy, dw, dh, featherLeft = 0) {
+    if (!ctx || !img) return;
+    if (featherLeft <= 0) {
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+      return;
+    }
+
+    // Softly ramp alpha across the left overlap strip to avoid any vertical seam
+    const steps = 10;
+    const stripW = featherLeft / steps;
+    const srcStripW = (featherLeft / dw) * sw;
+    for (let i = 0; i < steps; i++) {
+      ctx.save();
+      ctx.globalAlpha = (i + 1) / (steps + 1);
+      ctx.drawImage(
+        img,
+        sx + i * srcStripW, sy, srcStripW + 1, sh,
+        dx + i * stripW, dy, stripW + 1, dh
+      );
+      ctx.restore();
+    }
+
+    // Draw opaque body after feather zone
+    const bodyDx = dx + featherLeft;
+    const bodyDw = dw - featherLeft;
+    const bodySx = sx + (featherLeft / dw) * sw;
+    const bodySw = sw - (featherLeft / dw) * sw;
+    if (bodyDw > 0 && bodySw > 0) {
+      ctx.drawImage(img, bodySx, sy, bodySw, sh, bodyDx, dy, bodyDw, dh);
+    }
+  }
+
+  function getWorldRestoreRatio(progress) {
+    const entries = Object.values(progress?.placements || {});
+    if (entries.length === 0) return 0;
+    const totalStages = entries.reduce((sum, e) => sum + (e?.stage || 0), 0);
+    return Math.min(1, totalStages / (SANCTUARY_PLOTS.length * 3));
+  }
+
+  function drawPanoramicArtwork(progress) {
+    if (!ctx) return false;
+    if (!ruinsLoaded && !coverLoaded && !restoredLoaded) return false;
+
+    const restoreRatio = getWorldRestoreRatio(progress);
+    const landImg = ruinsLoaded ? ruinsImage : restoredImage;
+
+    // 1. Left Harbor sky & coastal hillside from cover.jpg (top-left crop excludes gems)
+    if (coverLoaded && coverImage) {
+      const cw = coverImage.naturalWidth || coverImage.width || 1024;
+      const ch = coverImage.naturalHeight || coverImage.height || 576;
+      ctx.drawImage(
+        coverImage,
+        0, 0, Math.round(cw * 0.56), Math.round(ch * 0.72),
+        0, 0, 560, WORLD_HEIGHT
+      );
+    } else if (landImg) {
+      const lw = landImg.naturalWidth || landImg.width || 1024;
+      const lh = landImg.naturalHeight || landImg.height || 1024;
+      ctx.drawImage(landImg, 0, 0, lw, lh, 0, 0, 560, WORLD_HEIGHT);
+    }
+
+    // 2. Center Courtyard lush Mediterranean hillside (feathered smoothly into Harbor)
+    if (landImg) {
+      const lw = landImg.naturalWidth || landImg.width || 1024;
+      const lh = landImg.naturalHeight || landImg.height || 1024;
+      drawFeatheredImage(landImg, 0, 0, lw, lh, 360, 0, 580, WORLD_HEIGHT, 110);
+
+      // Progressive lush restoration bloom across courtyard as player builds
+      if (restoredLoaded && restoredImage && restoreRatio > 0.05) {
+        const rw = restoredImage.naturalWidth || restoredImage.width || 1024;
+        const rh = restoredImage.naturalHeight || restoredImage.height || 1024;
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.85, restoreRatio * 0.9);
+        drawFeatheredImage(restoredImage, 0, 0, rw, rh, 360, 0, 580, WORLD_HEIGHT, 110);
+        ctx.restore();
+      }
+
+      // 3. Right Acropolis sunlit cliffs (seamlessly mirrored continuation + feathered blend)
+      const acropolisImg = (restoredLoaded && restoredImage && restoreRatio > 0.3) ? restoredImage : landImg;
+      const aw = acropolisImg.naturalWidth || acropolisImg.width || 1024;
+      const ah = acropolisImg.naturalHeight || acropolisImg.height || 1024;
+      ctx.save();
+      ctx.translate(1260, 0);
+      ctx.scale(-1, 1);
+      // Mirror maps [0..460] in flipped space to [800..1260] in world space;
+      // feather on the right side of flipped space corresponds to x=800..900!
+      ctx.drawImage(acropolisImg, 0, 0, Math.round(aw * 0.8), ah, 0, 0, 360, WORLD_HEIGHT);
+      const steps = 10;
+      const featherW = 100;
+      const stripW = featherW / steps;
+      const srcBase = Math.round(aw * 0.8);
+      const srcRem = aw - srcBase;
+      for (let i = 0; i < steps; i++) {
+        ctx.globalAlpha = 1 - (i + 1) / (steps + 1);
+        ctx.drawImage(
+          acropolisImg,
+          srcBase + (i / steps) * srcRem, 0, (srcRem / steps) + 1, ah,
+          360 + i * stripW, 0, stripW + 1, WORLD_HEIGHT
+        );
+      }
+      ctx.restore();
+    }
+
+    // Subtle warm sunlit wash along the top horizon for cohesive atmosphere
+    const topGlow = ctx.createLinearGradient(0, 0, 0, 120);
+    topGlow.addColorStop(0, 'rgba(255, 248, 224, 0.22)');
+    topGlow.addColorStop(1, 'rgba(255, 248, 224, 0)');
+    ctx.fillStyle = topGlow;
+    ctx.fillRect(0, 0, WORLD_WIDTH, 120);
+
+    return true;
+  }
+
+  function drawPanoramicWorld(progress) {
+    if (!ctx) return;
+
+    const worldScale = height / WORLD_HEIGHT;
+
+    ctx.save();
+    ctx.translate(-scrollX, 0);
+    ctx.scale(worldScale, worldScale);
+
+    // Draw sky gradient (always present as base & fallback)
+    drawSky();
+
+    const hasArtwork = drawPanoramicArtwork(progress);
+
+    if (hasArtwork) {
+      // Paint living turquoise Aegean harbor cove over the left bay so all 3 water plots float in water
+      drawHarborWaterCove();
+      // Subtle Mediterranean stone walkways & Acropolis sunbeams that integrate with the painting
+      drawSubtleWorldPaths();
+    } else {
+      // Headless / fallback scenic coastline
+      drawHarborRegion();
+      drawCourtyardRegion();
+      drawAcropolisRegion();
+    }
+
+    // Draw all 9 buildable plots & their current construction stage
+    drawAllPlots(progress);
+
+    ctx.restore();
+  }
+
+  function drawSky() {
+    if (!ctx) return;
+
+    const grad = ctx.createLinearGradient(0, 0, 0, WORLD_HEIGHT * 0.6);
+    grad.addColorStop(0, '#5db9ef');
+    grad.addColorStop(0.55, '#a8dffb');
+    grad.addColorStop(1, '#fff3d4');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT * 0.6);
+
+    // Soft clouds
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    for (let i = 0; i < 8; i++) {
+      const cx = (WORLD_WIDTH * 0.08 + i * WORLD_WIDTH / 8);
+      const cy = WORLD_HEIGHT * 0.14 + Math.sin(i * 1.3) * 18;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24 + (i % 3) * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawHarborWaterCove() {
+    if (!ctx) return;
+
+    ctx.save();
+
+    // Soft sandy Mediterranean shoreline hugging the right curve of the bay
+    const beachGrad = ctx.createLinearGradient(350, 260, 465, 490);
+    beachGrad.addColorStop(0, 'rgba(244, 224, 184, 0.92)');
+    beachGrad.addColorStop(0.7, 'rgba(232, 206, 158, 0.85)');
+    beachGrad.addColorStop(1, 'rgba(218, 190, 140, 0)');
+    ctx.fillStyle = beachGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 232);
+    ctx.quadraticCurveTo(220, 226, 408, 266);
+    ctx.quadraticCurveTo(468, 355, 450, WORLD_HEIGHT);
+    ctx.lineTo(0, WORLD_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rich shimmering Aegean turquoise harbor bay (covers all 3 water plots: y=295, 405, 390)
+    const waterGrad = ctx.createLinearGradient(0, 238, 0, WORLD_HEIGHT);
+    waterGrad.addColorStop(0, 'rgba(18, 125, 178, 0.88)');
+    waterGrad.addColorStop(0.35, 'rgba(28, 166, 198, 0.92)');
+    waterGrad.addColorStop(0.75, 'rgba(42, 190, 204, 0.95)');
+    waterGrad.addColorStop(1, 'rgba(22, 146, 186, 0.96)');
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 240);
+    ctx.quadraticCurveTo(210, 236, 386, 272);
+    ctx.quadraticCurveTo(440, 355, 418, WORLD_HEIGHT);
+    ctx.lineTo(0, WORLD_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Animated white sea-foam curling along the sandy beach curve
+    const foamShift = Math.sin(animTime * 0.0022) * 3;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(384 + foamShift, 274);
+    ctx.quadraticCurveTo(438 + foamShift, 356, 416 + foamShift, WORLD_HEIGHT);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(372 - foamShift * 0.6, 278);
+    ctx.quadraticCurveTo(424 - foamShift * 0.6, 358, 404 - foamShift * 0.6, WORLD_HEIGHT);
+    ctx.stroke();
+
+    // Sparkling sunlight ripples across the harbor cove
+    for (let i = 0; i < 14; i++) {
+      const wx = 32 + ((i * 67) % 340);
+      const wy = 268 + ((i * 41) % 210);
+      const shimmer = 0.25 + 0.45 * Math.abs(Math.sin(animTime * 0.0025 + i * 0.9));
+      const waveLen = 14 + (i % 3) * 6;
+      ctx.strokeStyle = `rgba(255, 252, 230, ${shimmer.toFixed(2)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo(wx + waveLen * 0.5, wy - 2.5, wx + waveLen, wy);
+      ctx.stroke();
+    }
+
+    // Coastal limestone rocks framing the far-left headland
+    ctx.fillStyle = '#b9a684';
+    ctx.beginPath();
+    ctx.moveTo(0, 224);
+    ctx.lineTo(36, 232);
+    ctx.lineTo(54, 258);
+    ctx.lineTo(22, 272);
+    ctx.lineTo(0, 266);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#d7c6a5';
+    ctx.beginPath();
+    ctx.moveTo(0, 224);
+    ctx.lineTo(34, 232);
+    ctx.lineTo(20, 248);
+    ctx.lineTo(0, 244);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawSubtleWorldPaths() {
+    if (!ctx) return;
+
+    ctx.save();
+    // Soft golden sunbeams over the Acropolis peak
+    ctx.fillStyle = 'rgba(255, 242, 196, 0.14)';
+    for (let i = 0; i < 3; i++) {
+      const bx = 965 + i * 95;
+      ctx.beginPath();
+      ctx.moveTo(bx, 25);
+      ctx.lineTo(bx - 36, 265);
+      ctx.lineTo(bx + 28, 265);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Gentle sunlit stone trail connecting harbor shore -> courtyard -> acropolis
+    ctx.strokeStyle = 'rgba(248, 236, 210, 0.45)';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(426, 365);
+    ctx.quadraticCurveTo(545, 368, 670, 345);
+    ctx.quadraticCurveTo(790, 322, 880, 280);
+    ctx.quadraticCurveTo(980, 252, 1065, 220);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawHarborRegion() {
+    if (!ctx) return;
+
+    // Fallback turquoise water covering all 3 water plots
+    const grad = ctx.createLinearGradient(0, 235, 0, WORLD_HEIGHT);
+    grad.addColorStop(0, '#147cb3');
+    grad.addColorStop(0.5, '#25afc4');
+    grad.addColorStop(1, '#1a92b8');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 235, 445, WORLD_HEIGHT - 235);
+
+    // Curved sandy beach on right edge of harbor
+    ctx.fillStyle = '#f2dfb8';
+    ctx.beginPath();
+    ctx.moveTo(395, 255);
+    ctx.quadraticCurveTo(445, 355, 420, WORLD_HEIGHT);
+    ctx.lineTo(460, WORLD_HEIGHT);
+    ctx.lineTo(460, 255);
+    ctx.closePath();
+    ctx.fill();
+
+    // Animated wave crests
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const wx = 60 + i * 58;
+      const wy = 310 + (i % 2) * 70 + Math.sin(animTime * 0.002 + i) * 4;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo(wx + 15, wy - 3, wx + 30, wy);
+      ctx.stroke();
+    }
+  }
+
+  function drawCourtyardRegion() {
+    if (!ctx) return;
+
+    // Layered olive-green hillsides (fallback)
+    const colors = ['#6da84e', '#84bd5e', '#a5d178'];
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.moveTo(420, WORLD_HEIGHT * (0.4 + i * 0.1));
+      ctx.quadraticCurveTo(650, WORLD_HEIGHT * (0.35 + i * 0.1), 880, WORLD_HEIGHT * (0.45 + i * 0.1));
+      ctx.lineTo(880, WORLD_HEIGHT);
+      ctx.lineTo(420, WORLD_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawVegetation(420, 880);
+  }
+
+  function drawAcropolisRegion() {
+    if (!ctx) return;
+
+    // Elevated travertine marble plateau (fallback)
+    const grad = ctx.createLinearGradient(860, WORLD_HEIGHT * 0.3, 1260, WORLD_HEIGHT * 0.5);
+    grad.addColorStop(0, '#e8dcc8');
+    grad.addColorStop(1, '#d4c4a8');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(860, WORLD_HEIGHT * 0.5);
+    ctx.lineTo(900, WORLD_HEIGHT * 0.35);
+    ctx.lineTo(1200, WORLD_HEIGHT * 0.3);
+    ctx.lineTo(1260, WORLD_HEIGHT * 0.4);
+    ctx.lineTo(1260, WORLD_HEIGHT);
+    ctx.lineTo(860, WORLD_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawVegetation(startX, endX) {
+    if (!ctx) return;
+
+    ctx.fillStyle = '#2d5016';
+    for (let i = 0; i < 6; i++) {
+      const cx = startX + 40 + i * (endX - startX - 80) / 6;
+      const cy = WORLD_HEIGHT * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx - 8, cy + 35);
+      ctx.lineTo(cx + 8, cy + 35);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#7a9b6d';
+    for (let i = 0; i < 4; i++) {
+      const ox = startX + 80 + i * (endX - startX - 120) / 4;
+      const oy = WORLD_HEIGHT * 0.65;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPlotLabelPill(x, y, text, accentBg = 'rgba(42, 28, 16, 0.72)', textColor = '#fff7e0') {
+    if (!ctx || !text) return;
+    ctx.save();
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    const w = Math.max(54, (ctx.measureText ? ctx.measureText(text).width : text.length * 6) + 14);
+    const h = 17;
+    const rx = x - w / 2;
+    const ry = y - h / 2;
+    const r = h / 2;
+
+    ctx.fillStyle = accentBg;
+    ctx.beginPath();
+    ctx.moveTo(rx + r, ry);
+    ctx.lineTo(rx + w - r, ry);
+    ctx.arc(rx + w - r, ry + r, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(rx + r, ry + h);
+    ctx.arc(rx + r, ry + r, r, Math.PI / 2, -Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 224, 140, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function drawAllPlots(progress) {
+    if (!ctx || !progress) return;
+
+    for (const plot of SANCTUARY_PLOTS) {
+      const placement = progress.placements?.[plot.id];
+
+      if (!placement) {
+        drawEmptyPlot(plot);
+      } else {
+        drawStructureAtPlot(plot, placement.structureId, placement.stage, placement.styleId);
+      }
+    }
+  }
+
+  function drawEmptyPlot(plot) {
+    if (!ctx) return;
+
+    const pulse = Math.sin(animTime * 0.0032 + plot.x * 0.01) * 0.08 + 1.0;
+
+    ctx.save();
+    if (plot.plotType === 'water') {
+      // Soft animated turquoise water ripple ellipse
+      ctx.strokeStyle = 'rgba(204, 250, 255, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(plot.x, plot.y + 4, 30 * pulse, 14 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(plot.x, plot.y + 4, 24, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Golden floating build medallion
+      const floatY = plot.y - 8 + Math.sin(animTime * 0.003 + plot.x) * 2.5;
+      const medalGrad = ctx.createRadialGradient(plot.x - 4, floatY - 4, 2, plot.x, floatY, 18);
+      medalGrad.addColorStop(0, '#fff3b8');
+      medalGrad.addColorStop(0.55, '#f0b83a');
+      medalGrad.addColorStop(1, '#b57b14');
+      ctx.fillStyle = medalGrad;
+      ctx.beginPath();
+      ctx.arc(plot.x, floatY, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fff9df';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#3a2208';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚓', plot.x, floatY + 0.5);
+
+      // Compact plot label underneath
+      drawPlotLabelPill(plot.x, plot.y + 24, plot.name, 'rgba(12, 72, 102, 0.8)');
+    } else {
+      // Isometric cream-stone mosaic pad on the ground
+      ctx.fillStyle = 'rgba(248, 237, 214, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(plot.x, plot.y + 5, 30, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(207, 160, 54, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(plot.x, plot.y + 5, 30 * pulse, 14 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Golden floating build medallion
+      const floatY = plot.y - 8 + Math.sin(animTime * 0.003 + plot.x) * 2.5;
+      const medalGrad = ctx.createRadialGradient(plot.x - 4, floatY - 4, 2, plot.x, floatY, 17);
+      medalGrad.addColorStop(0, '#fff6c7');
+      medalGrad.addColorStop(0.55, '#edb538');
+      medalGrad.addColorStop(1, '#b57810');
+      ctx.fillStyle = medalGrad;
+      ctx.beginPath();
+      ctx.arc(plot.x, floatY, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fff9df';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#3a2208';
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', plot.x, floatY + 0.5);
+
+      drawPlotLabelPill(plot.x, plot.y + 24, plot.name);
+    }
+    ctx.restore();
+  }
+
+  function drawStructureAtPlot(plot, structureId, stage, styleId) {
+    if (!ctx) return;
+
+    const structure = BUILDABLE_STRUCTURES.find(s => s.id === structureId);
+    if (!structure) return;
+
+    // Stage 1: Foundation / Keel ONLY
+    if (stage === 1) {
+      drawStage1Foundation(plot, structureId);
+      drawPlotLabelPill(plot.x, plot.y + 25, 'Stap 1/3 · Fundering', 'rgba(120, 74, 18, 0.86)', '#fff3c4');
+      return;
+    }
+
+    // Stage 2: Columns / Walls / Pier / Floating Hull
+    if (stage === 2) {
+      drawStage2Structure(plot, structureId);
+      drawPlotLabelPill(plot.x, plot.y + 25, 'Stap 2/3 · Opbouw', 'rgba(30, 96, 130, 0.86)', '#e8f9ff');
+      return;
+    }
+
+    // Stage 3: Completed Masterpiece with chosen architectural style
+    if (stage === 3) {
+      drawStage3Complete(plot, structureId, styleId);
+      return;
+    }
+  }
+
+  function drawStage1Foundation(plot, structureId) {
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.translate(plot.x, plot.y);
+
+    if (structureId === 'harbor_pier') {
+      // Shaded coastal stone breakwater foundation with lapping foam
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 36, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#8b7d68';
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 31, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cut limestone breakwater blocks
+      const blocks = [[-22, -2, 14, 9], [-7, -4, 15, 10], [9, -2, 14, 9], [-14, 3, 13, 8], [2, 3, 14, 8]];
+      for (const [bx, by, bw, bh] of blocks) {
+        ctx.fillStyle = '#cfc2a8';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#efe5d0';
+        ctx.fillRect(bx, by, bw, 3);
+        ctx.strokeStyle = '#756855';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, bw, bh);
+      }
+    } else if (structureId === 'fishing_boat' || structureId === 'trireme') {
+      // Wooden ship keel & ribs resting on coastal timber slipway
+      const scale = structureId === 'trireme' ? 1.15 : 0.95;
+      ctx.scale(scale, scale);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 34, 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Timber slipway crossbeams
+      ctx.fillStyle = '#7c5330';
+      ctx.fillRect(-24, 5, 48, 4);
+      ctx.fillRect(-16, 1, 32, 3);
+
+      // Curved oak keel spine
+      ctx.strokeStyle = '#5a3517';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-28, -4);
+      ctx.quadraticCurveTo(0, 10, 28, -4);
+      ctx.stroke();
+
+      // Exposed wooden hull ribs
+      ctx.strokeStyle = '#a06c3b';
+      ctx.lineWidth = 2.2;
+      for (let i = -3; i <= 3; i++) {
+        const rx = i * 7;
+        ctx.beginPath();
+        ctx.moveTo(rx, 3);
+        ctx.quadraticCurveTo(rx - 2, -6, rx + (i < 0 ? -3 : 3), -10);
+        ctx.stroke();
+      }
+    } else {
+      // Land structures: 3-tier shaded Pentelic marble foundation plinth
+      ctx.fillStyle = 'rgba(58, 39, 22, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(0, 11, 34, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tier 1 (bottom step)
+      ctx.fillStyle = '#c8baa0';
+      ctx.fillRect(-28, 2, 56, 8);
+      ctx.fillStyle = '#efe5d2';
+      ctx.fillRect(-28, 0, 56, 4);
+
+      // Tier 2 (middle step)
+      ctx.fillStyle = '#d3c5ac';
+      ctx.fillRect(-23, -4, 46, 6);
+      ctx.fillStyle = '#f6efe0';
+      ctx.fillRect(-23, -6, 46, 3);
+
+      // Tier 3 (top stylobate)
+      ctx.fillStyle = '#ded1b8';
+      ctx.fillRect(-18, -9, 36, 5);
+      ctx.fillStyle = '#fffaf0';
+      ctx.fillRect(-18, -11, 36, 3);
+
+      // Mortar lines
+      ctx.strokeStyle = 'rgba(130, 112, 86, 0.45)';
+      ctx.lineWidth = 1;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 12, -11);
+        ctx.lineTo(i * 12, 10);
+        ctx.stroke();
+      }
+    }
+
+    // Small wooden surveyor stakes & cord (only visible in Stage 1 construction)
+    ctx.strokeStyle = '#7a4920';
+    ctx.lineWidth = 2;
+    for (let i = -1; i <= 1; i += 2) {
+      ctx.beginPath();
+      ctx.moveTo(i * 26, 8);
+      ctx.lineTo(i * 26, -14);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(244, 214, 138, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-26, -11);
+    ctx.lineTo(26, -11);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawStage2Structure(plot, structureId) {
+    if (!ctx) return;
+
+    // Draw solid base foundation first (without surveyor stakes for ships)
+    if (structureId !== 'fishing_boat' && structureId !== 'trireme') {
+      drawStage1Foundation(plot, structureId);
+    }
+
+    ctx.save();
+    ctx.translate(plot.x, plot.y);
+
+    if (structureId === 'harbor_pier') {
+      // Shaded wooden harbor dock on pilings + stone lighthouse base
+      ctx.fillStyle = '#5e3d21';
+      for (let i = -2; i <= 2; i++) {
+        ctx.fillRect(i * 11 - 2, -10, 4, 18);
+      }
+      ctx.fillStyle = '#a87649';
+      ctx.fillRect(-30, -14, 60, 7);
+      ctx.fillStyle = '#cfa070';
+      ctx.fillRect(-30, -14, 60, 2.5);
+      // Stone lighthouse pedestal rising on left end of quay
+      ctx.fillStyle = '#e5dac3';
+      ctx.fillRect(-13, -32, 26, 20);
+      ctx.fillStyle = '#c5b79c';
+      ctx.fillRect(3, -32, 10, 20);
+      // Mooring bollards
+      ctx.fillStyle = '#4e321a';
+      ctx.fillRect(-26, -19, 4, 7);
+      ctx.fillRect(22, -19, 4, 7);
+    } else if (structureId === 'fishing_boat' || structureId === 'trireme') {
+      // Gently bobbing painted wooden Greek hull + oars floating on ripples
+      const bob = Math.sin(animTime * 0.003 + plot.x * 0.05) * 2.5;
+      const isTrireme = structureId === 'trireme';
+      const halfW = isTrireme ? 36 : 27;
+
+      // Water wake shadow
+      ctx.fillStyle = 'rgba(10, 62, 92, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, bob + 10, halfW + 4, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Painted curved hull
+      const hullGrad = ctx.createLinearGradient(0, bob - 8, 0, bob + 10);
+      hullGrad.addColorStop(0, isTrireme ? '#9c4e24' : '#b56c35');
+      hullGrad.addColorStop(1, '#5c2e14');
+      ctx.fillStyle = hullGrad;
+      ctx.beginPath();
+      ctx.moveTo(-halfW, bob - 3);
+      ctx.quadraticCurveTo(0, bob - 11, halfW, bob - 4);
+      ctx.lineTo(halfW - 6, bob + 9);
+      ctx.quadraticCurveTo(0, bob + 13, -halfW + 6, bob + 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Decorative gunwale stripe
+      ctx.strokeStyle = isTrireme ? '#f0c453' : '#38b6ff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-halfW + 3, bob - 1);
+      ctx.quadraticCurveTo(0, bob - 7, halfW - 3, bob - 2);
+      ctx.stroke();
+
+      // Central wooden mast
+      ctx.fillStyle = '#6c421d';
+      ctx.fillRect(-2, bob - 38, 4, 34);
+
+      // Oars
+      ctx.strokeStyle = '#7c4c24';
+      ctx.lineWidth = 2;
+      const oarCount = isTrireme ? 3 : 2;
+      for (let i = -oarCount; i <= oarCount; i++) {
+        const ox = i * 8;
+        ctx.beginPath();
+        ctx.moveTo(ox, bob + 4);
+        ctx.lineTo(ox + 7, bob + 14);
+        ctx.stroke();
+      }
+    } else if (structureId === 'temple') {
+      // 5 shaded fluted Doric marble columns + architrave beam
+      for (let i = -2; i <= 2; i++) {
+        const cx = i * 10;
+        ctx.fillStyle = '#fffaf0';
+        ctx.fillRect(cx - 3.5, -36, 7, 26);
+        ctx.fillStyle = '#d8cbb4';
+        ctx.fillRect(cx + 0.5, -36, 3, 26);
+        // Column capital
+        ctx.fillStyle = '#f2e8d4';
+        ctx.fillRect(cx - 5, -39, 10, 3.5);
+      }
+      ctx.fillStyle = '#e6d9c2';
+      ctx.fillRect(-27, -43, 54, 4.5);
+    } else if (structureId === 'amphitheater') {
+      // Curved semi-circular marble seating tiers
+      for (let i = 0; i < 4; i++) {
+        const r = 28 - i * 5;
+        ctx.strokeStyle = i % 2 === 0 ? '#f6efe0' : '#d6c7ae';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, -4, r, Math.PI, 0);
+        ctx.stroke();
+      }
+    } else if (structureId === 'gate') {
+      // Twin fluted marble gateway pillars + entablature lintel
+      for (const px of [-18, 10]) {
+        ctx.fillStyle = '#fff9ee';
+        ctx.fillRect(px, -38, 9, 28);
+        ctx.fillStyle = '#d5c7ae';
+        ctx.fillRect(px + 5, -38, 4, 28);
+      }
+      ctx.fillStyle = '#eee3cd';
+      ctx.fillRect(-23, -43, 47, 6);
+    } else if (structureId === 'olive_grove') {
+      // Young olive trees with wooden trunks & silvery-green foliage
+      for (let i = -1; i <= 1; i++) {
+        const tx = i * 16;
+        ctx.fillStyle = '#6f4b28';
+        ctx.fillRect(tx - 2, -20, 4, 12);
+        ctx.fillStyle = '#628a4f';
+        ctx.beginPath();
+        ctx.arc(tx, -24, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8cb577';
+        ctx.beginPath();
+        ctx.arc(tx - 3, -27, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (structureId === 'oracle') {
+      // Circular ring of slender Ionic marble columns
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI * 2 / 6) * i;
+        const cx = Math.cos(angle) * 18;
+        const cy = Math.sin(angle) * 8 - 16;
+        ctx.fillStyle = '#fff9ee';
+        ctx.fillRect(cx - 2.5, cy - 12, 5, 18);
+        ctx.fillStyle = '#d6c8af';
+        ctx.fillRect(cx, cy - 12, 2.5, 18);
+      }
+    } else if (structureId === 'fountain') {
+      // Sculpted tiered circular marble fountain basin
+      ctx.fillStyle = '#e8dfd0';
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 21, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8ad6e8';
+      ctx.beginPath();
+      ctx.ellipse(0, -13, 16, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffaf0';
+      ctx.fillRect(-4, -27, 8, 15);
+    }
+
+    ctx.restore();
+  }
+
+  function drawStage3Complete(plot, structureId, styleId) {
+    if (!ctx) return;
+
+    // Draw stage 2 structural base first
+    drawStage2Structure(plot, structureId);
+
+    ctx.save();
+    ctx.translate(plot.x, plot.y);
+
+    // Apply architectural style palette
+    const style = getStyle(styleId);
+    let accentColor = '#e8b84b';
+    let secondaryColor = '#fff3c4';
+    if (style && style.id === 'aegean_azure') {
+      accentColor = '#289ee6';
+      secondaryColor = '#d6f1ff';
+    } else if (style && style.id === 'marble_ivory') {
+      accentColor = '#f4ead8';
+      secondaryColor = '#ffffff';
+    }
+
+    if (structureId === 'temple') {
+      // Glowing sanctuary cella doorway behind columns
+      ctx.fillStyle = 'rgba(255, 224, 120, 0.55)';
+      ctx.fillRect(-8, -32, 16, 22);
+
+      // Classical Parthenon pediment with style trim & golden acroterion
+      ctx.fillStyle = '#fff8eb';
+      ctx.beginPath();
+      ctx.moveTo(-32, -42);
+      ctx.lineTo(0, -60);
+      ctx.lineTo(32, -42);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-21, -44);
+      ctx.lineTo(0, -55);
+      ctx.lineTo(21, -44);
+      ctx.closePath();
+      ctx.fill();
+
+      // Golden apex ornament
+      ctx.fillStyle = '#ffd748';
+      ctx.beginPath();
+      ctx.arc(0, -62, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (structureId === 'fountain') {
+      // Shimmering turquoise pool + arcing animated water jets + golden trident crest
+      ctx.fillStyle = '#2fc3e8';
+      ctx.beginPath();
+      ctx.ellipse(0, -13, 17, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = secondaryColor;
+      ctx.lineWidth = 2.5;
+      for (let i = -1; i <= 1; i++) {
+        const wave = Math.sin(animTime * 0.005 + i) * 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -27);
+        ctx.quadraticCurveTo(i * 12, -44 + wave, i * 15, -14);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(0, -29, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (structureId === 'amphitheater') {
+      // Classical skene pavilion & festive style banners
+      ctx.fillStyle = '#fff8eb';
+      ctx.fillRect(-16, -42, 32, 10);
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-19, -42);
+      ctx.lineTo(0, -52);
+      ctx.lineTo(19, -42);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(-26, -34, 4, 16);
+      ctx.fillRect(22, -34, 4, 16);
+    } else if (structureId === 'gate') {
+      // Sculpted Greek pediment arch + flickering bronze braziers
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-25, -43);
+      ctx.lineTo(0, -56);
+      ctx.lineTo(25, -43);
+      ctx.closePath();
+      ctx.fill();
+
+      const flicker = 0.72 + Math.sin(animTime * 0.008) * 0.25;
+      ctx.fillStyle = `rgba(255, 165, 20, ${flicker.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(-20, -45, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(20, -45, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (structureId === 'olive_grove') {
+      // Lush canopy + gleaming golden Demeter statue
+      for (let i = -1; i <= 1; i++) {
+        ctx.fillStyle = '#4e7a3d';
+        ctx.beginPath();
+        ctx.arc(i * 18, -28, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#89b872';
+        ctx.beginPath();
+        ctx.arc(i * 18 - 3, -31, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(-4, -36, 8, 18);
+      ctx.beginPath();
+      ctx.arc(0, -40, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (structureId === 'oracle') {
+      // Glowing turquoise sacred spring, circular tholos dome & golden tripod
+      ctx.fillStyle = '#36d1f0';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-22, -28);
+      ctx.quadraticCurveTo(0, -46, 22, -28);
+      ctx.closePath();
+      ctx.fill();
+
+      const mist = 0.35 + Math.sin(animTime * 0.004) * 0.2;
+      ctx.fillStyle = `rgba(255, 240, 160, ${mist.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, -44, 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (structureId === 'harbor_pier') {
+      // Tall marble Pharos Vuurtoren with glowing lantern & sweeping golden light cone
+      ctx.fillStyle = '#fff9ee';
+      ctx.fillRect(-10, -58, 20, 32);
+      ctx.fillStyle = '#d6c8b0';
+      ctx.fillRect(2, -58, 8, 32);
+
+      // Style accent band & gallery
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(-12, -62, 24, 5);
+      ctx.fillRect(-11, -36, 22, 4);
+
+      // Lantern room + cupola dome
+      ctx.fillStyle = '#fff0a0';
+      ctx.fillRect(-7, -72, 14, 10);
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(0, -72, 8.5, Math.PI, 0);
+      ctx.fill();
+
+      // Soft translucent sweeping beacon cone
+      const sweep = Math.sin(animTime * 0.0018) * 0.55;
+      const beamX = Math.cos(sweep) * 70;
+      const beamY = -67 + Math.sin(sweep) * 20;
+      const beamGrad = ctx.createLinearGradient(0, -67, beamX, beamY);
+      beamGrad.addColorStop(0, 'rgba(255, 232, 120, 0.55)');
+      beamGrad.addColorStop(1, 'rgba(255, 232, 120, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -67);
+      ctx.lineTo(beamX, beamY - 14);
+      ctx.lineTo(beamX, beamY + 14);
+      ctx.closePath();
+      ctx.fill();
+    } else if (structureId === 'fishing_boat') {
+      // Bobbing Greek sailboat with billowing striped lateen sail & pennant
+      const bob = Math.sin(animTime * 0.003 + plot.x * 0.05) * 2.5;
+      ctx.fillStyle = '#fffdf7';
+      ctx.beginPath();
+      ctx.moveTo(0, bob - 42);
+      ctx.quadraticCurveTo(22, bob - 24, 18, bob - 8);
+      ctx.lineTo(-16, bob - 8);
+      ctx.quadraticCurveTo(-8, bob - 26, 0, bob - 42);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-10, bob - 18);
+      ctx.lineTo(15, bob - 18);
+      ctx.moveTo(-6, bob - 27);
+      ctx.lineTo(12, bob - 27);
+      ctx.stroke();
+
+      // Masthead pennant
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(0, bob - 43);
+      ctx.lineTo(12, bob - 40);
+      ctx.lineTo(0, bob - 37);
+      ctx.closePath();
+      ctx.fill();
+    } else if (structureId === 'trireme') {
+      // Majestic Greek Trireme with bronze ram, billowing meander square sail & golden shields
+      const bob = Math.sin(animTime * 0.003 + plot.x * 0.05) * 2.5;
+
+      // Gleaming bronze naval ram on prow
+      ctx.fillStyle = '#d48d3b';
+      ctx.beginPath();
+      ctx.moveTo(-34, bob - 1);
+      ctx.lineTo(-47, bob + 4);
+      ctx.lineTo(-33, bob + 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Billowing square sail with Greek border
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath();
+      ctx.moveTo(-22, bob - 42);
+      ctx.quadraticCurveTo(0, bob - 46, 22, bob - 42);
+      ctx.quadraticCurveTo(26, bob - 26, 20, bob - 11);
+      ctx.quadraticCurveTo(0, bob - 15, -20, bob - 11);
+      ctx.quadraticCurveTo(-24, bob - 26, -22, bob - 42);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-16, bob - 38, 32, 22);
+
+      // Row of gleaming golden hoplite shields along gunwale
+      ctx.fillStyle = '#f5c742';
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.arc(i * 11, bob + 2, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#9c6812';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawScrollIndicator() {
+    if (!ctx) return;
+
+    const cam = getCamera();
+    if (cam.maxScrollX <= 0) return;
+
+    const barWidth = width * 0.56;
+    const barHeight = 3;
+    const barX = (width - barWidth) / 2;
+    const barY = height - 6;
+
+    // Subtle track cleanly below region pills
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    // Viewport thumb
+    const viewportWidth = Math.max(24, (width / (WORLD_WIDTH * cam.worldScale)) * barWidth);
+    const viewportX = barX + (scrollX / cam.maxScrollX) * (barWidth - viewportWidth);
+
+    ctx.fillStyle = 'rgba(255, 215, 64, 0.9)';
+    ctx.fillRect(viewportX, barY, viewportWidth, barHeight);
+  }
+
   // ---- Public API ----
+
+  /**
+   * Get current camera state.
+   * @returns {{ scrollX: number, maxScrollX: number, worldScale: number, width: number, height: number }}
+   */
+  function getCamera() {
+    const worldScale = height / WORLD_HEIGHT;
+    const maxScrollX = Math.max(0, WORLD_WIDTH * worldScale - width);
+    return { scrollX, maxScrollX, worldScale, width, height };
+  }
+
+  /**
+   * Set scroll position (clamped).
+   * @param {number} x Target scroll X in CSS pixels.
+   */
+  function setScrollX(x) {
+    const cam = getCamera();
+    scrollX = Math.max(0, Math.min(x, cam.maxScrollX));
+    targetScrollX = null;
+  }
+
+  /**
+   * Pan by delta (clamped).
+   * @param {number} deltaCssPx Delta in CSS pixels.
+   */
+  function panBy(deltaCssPx) {
+    setScrollX(scrollX + deltaCssPx);
+  }
+
+  /**
+   * Smoothly scroll to a region.
+   * @param {string} regionId 'harbor' | 'courtyard' | 'acropolis'
+   */
+  function scrollToRegion(regionId) {
+    const cam = getCamera();
+    const regions = {
+      harbor: 0,
+      courtyard: Math.round(435 * cam.worldScale),
+      acropolis: cam.maxScrollX
+    };
+    const desired = regions[regionId] ?? 0;
+    targetScrollX = Math.max(0, Math.min(desired, cam.maxScrollX));
+  }
+
+  /**
+   * Hit test a plot at canvas-local coordinates.
+   * @param {number} localX Canvas-local X coordinate.
+   * @param {number} localY Canvas-local Y coordinate.
+   * @returns {object|null} Plot object or null
+   */
+  function hitTestPlot(localX, localY) {
+    const cam = getCamera();
+    // Convert canvas coordinates to world coordinates
+    const worldX = (localX + scrollX) / cam.worldScale;
+    const worldY = localY / cam.worldScale;
+
+    let nearest = null;
+    let minDist = 58; // max distance in world units
+
+    for (const plot of SANCTUARY_PLOTS) {
+      const dx = worldX - plot.x;
+      const dy = worldY - plot.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = plot;
+      }
+    }
+
+    return nearest;
+  }
+
+  /**
+   * Trigger a celebratory burst at a plot.
+   * @param {string} plotId Plot ID.
+   */
+  function triggerPlotBurst(plotId) {
+    const plot = SANCTUARY_PLOTS.find(p => p.id === plotId);
+    if (!plot) return;
+
+    bursts.push({
+      x: plot.x,
+      y: plot.y,
+      isWorld: true,
+      maxRadius: 46,
+      startTime: Date.now()
+    });
+  }
 
   /**
    * Trigger a celebratory restore burst at a landmark.
@@ -657,16 +1841,27 @@ export function createSanctuaryRenderer(canvas) {
 
     animTime = Date.now();
 
+    // Update smooth scroll animation
+    if (targetScrollX !== null) {
+      const diff = targetScrollX - scrollX;
+      if (Math.abs(diff) < 1) {
+        scrollX = targetScrollX;
+        targetScrollX = null;
+      } else {
+        scrollX += diff * 0.15;
+      }
+    }
+
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
-    // Draw background (ruins or gradient fallback)
+    // Draw background (ruins or gradient fallback) - keep for backward compatibility
     drawBackground();
 
-    // Draw Mediterranean atmosphere (sun-motes & olive petals)
+    // Draw Mediterranean atmosphere (sun-motes & olive petals) - keep for tests
     drawMediterraneanAtmosphere();
 
-    // Draw restored zones for each landmark
+    // Draw restored zones for each landmark - keep for backward compatibility
     const previewStyle = uiState.previewStyle || null;
     for (const lm of LANDMARKS) {
       const stage = progress.landmarkStage?.[lm.id] || 0;
@@ -681,14 +1876,20 @@ export function createSanctuaryRenderer(canvas) {
       }
     }
 
-    // Draw temple construction (4-stage Greek Temple)
+    // Draw temple construction (4-stage Greek Temple) - keep for backward compatibility
     drawTempleConstruction(progress, uiState);
 
-    // Draw interactive pins
+    // Draw interactive pins - keep for backward compatibility
     drawPins(progress, uiState);
+
+    // NEW: Draw panoramic world with plots and structures
+    drawPanoramicWorld(progress);
 
     // Draw restore bursts
     drawBursts();
+    
+    // Draw scroll indicator
+    drawScrollIndicator();
   }
 
   // Initial resize
@@ -698,6 +1899,12 @@ export function createSanctuaryRenderer(canvas) {
     resize,
     draw,
     hitTestLandmark,
-    triggerRestoreBurst
+    triggerRestoreBurst,
+    getCamera,
+    setScrollX,
+    panBy,
+    scrollToRegion,
+    hitTestPlot,
+    triggerPlotBurst
   };
 }
