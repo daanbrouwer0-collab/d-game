@@ -1,331 +1,353 @@
 // multi-game/olympos-scapes/levels.js
-// Olympos Scapes — 20 handcrafted levels across 3 chapters.
+// Olympos Scapes — 20 handcrafted levels with distinct Ancient Greek board shapes across 3 chapters.
+
+const ALL_SIX = ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'];
 
 export const LEVELS = [
   // --- Chapter 1: De Vervallen Voorhof (Levels 1-7) ---
   {
-    id: 1, chapter: 1, title: 'De Eerste Steen', moves: 25, rows: 8, cols: 8,
+    id: 1, chapter: 1, title: 'De Eerste Steen', moves: 24, rows: 8, cols: 8,
     gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'gem', gem: 'zeus', count: 10 }],
+    goals: [{ kind: 'gem', gem: 'zeus', count: 28 }],
+    // Shape: Chamfered Octagon
     layout: [
+      '#......#',
       '........',
       '........',
       '........',
       '........',
       '........',
       '........',
-      '........',
-      '........'
+      '#......#'
     ],
-    tip: 'Match drie of meer edelstenen van dezelfde kleur om ze te verzamelen.'
+    tip: 'Sleep stenen met je vinger om 3 of meer Gouden Munten te combineren!'
   },
   {
     id: 2, chapter: 1, title: 'Het Oude Plaveisel', moves: 25, rows: 8, cols: 8,
     gemTypes: ['zeus', 'poseidon', 'athena', 'artemis'],
-    goals: [{ kind: 'marble_floor', count: 5 }],
+    goals: [{ kind: 'marble_floor', count: 10 }, { kind: 'gem', gem: 'zeus', count: 18 }],
+    // Shape: Greek Temple Pediment Arch
     layout: [
-      '........',
-      '........',
-      '...M....',
-      '..MMM...',
-      '...M....',
-      '........',
+      '##....##',
+      '#......#',
+      '..MMMM..',
+      '.MM..MM.',
+      '.MM..MM.',
+      '..MMMM..',
       '........',
       '........'
     ],
-    tip: 'Maak matches op de marmeren vloerplaten om ze te reinigen.'
+    tip: 'Maak matches op de gouden marmertegels om het oude plaveisel te reinigen.'
   },
   {
-    id: 3, chapter: 1, title: 'Vergeten Kisten', moves: 25, rows: 8, cols: 8,
+    id: 3, chapter: 1, title: 'Vergeten Kisten', moves: 26, rows: 8, cols: 8,
     gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
-    goals: [{ kind: 'crate', count: 4 }],
+    goals: [{ kind: 'crate', count: 8 }, { kind: 'gem', gem: 'apollo', count: 20 }],
+    // Shape: Corinthian Cross Courtyard
     layout: [
-      '........',
+      '##....##',
+      '##....##',
       '..1..1..',
-      '........',
-      '........',
-      '........',
+      '.1....1.',
+      '.1....1.',
       '..1..1..',
-      '........',
-      '........'
+      '##....##',
+      '##....##'
     ],
-    tip: 'Olijfkisten breken als je naast ze matches maakt.'
+    tip: 'Maak matches pal naast de Griekse kisten om ze open te breken en verzamel Griekse vazen!'
   },
   {
-    id: 4, chapter: 1, title: 'De Overwoekerde Boog', moves: 25, rows: 8, cols: 8,
+    id: 4, chapter: 1, title: 'De Overwoekerde Boog', moves: 26, rows: 8, cols: 8,
     gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
-    goals: [{ kind: 'vines', count: 6 }],
+    goals: [{ kind: 'vines', count: 8 }, { kind: 'gem', gem: 'apollo', count: 24 }],
+    // Shape: Open Amphitheater Bowl (accessible open vines + Griekse Vazen & Helmen!)
     layout: [
-      '........',
-      '..VVVV..',
+      '#......#',
       '..V..V..',
-      '..VVVV..',
-      '........',
-      '........',
-      '........',
-      '........'
+      '.V....V.',
+      '..V..V..',
+      '.V....V.',
+      '..V..V..',
+      '#......#',
+      '##....##'
     ],
-    tip: 'Verwijder de wilde ranken door er edelstenen te matchen.'
+    tip: 'Combineer twee vrije stenen met een begroeide steen van dezelfde soort om de klimop weg te snoeien!'
   },
   {
     id: 5, chapter: 1, title: 'Het Smalle Pad', moves: 28, rows: 8, cols: 8,
     gemTypes: ['zeus', 'poseidon', 'athena', 'dionysus', 'artemis'],
-    goals: [{ kind: 'gem', gem: 'poseidon', count: 15 }, { kind: 'crate', count: 2 }],
+    goals: [{ kind: 'gem', gem: 'poseidon', count: 28 }, { kind: 'crate', count: 6 }],
+    // Shape: Hourglass Courtyard
     layout: [
-      '...##...',
-      '..#..#..',
-      '.#....#.',
-      '.1....1.',
-      '.#....#.',
-      '..#..#..',
-      '...##...',
+      '........',
+      '........',
+      '#..11..#',
+      '##....##',
+      '##1..1##',
+      '#..11..#',
+      '........',
       '........'
     ],
-    tip: 'Gebruik de ruimte rondom de kisten slim om ze te bereiken.'
+    tip: 'Gebruik de brede boven- en onderkant voor bliksem-power-ups door de smalle doorgang!'
   },
   {
-    id: 6, chapter: 1, title: 'De Verwaarloosde Tuin', moves: 30, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'vines', count: 8 }, { kind: 'marble_floor', count: 4 }],
+    id: 6, chapter: 1, title: 'De Verwaarloosde Tuin', moves: 28, rows: 8, cols: 8,
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
+    goals: [{ kind: 'marble_floor', count: 10 }, { kind: 'crate', count: 6 }],
+    // Shape: Stepped Acropolis Terrace
     layout: [
-      '..VVVV..',
-      '..VMMV..',
-      '..VM.M..',
-      '..VVVV..',
-      '........',
-      '........',
-      '........',
-      '........'
+      '###.....',
+      '##.1..1.',
+      '#.MMMM..',
+      '..M11M..',
+      '..MMMM..',
+      '..1..1.#',
+      '......##',
+      '.....###'
     ],
-    tip: 'Combineer matches om zowel ranken als vloeren tegelijk aan te pakken.'
+    tip: 'Ruim eerst de middelste kisten op zodat je de marmertegels eromheen vrij kunt spelen.'
   },
   {
     id: 7, chapter: 1, title: 'Poort van Athene', moves: 30, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'crate', count: 6 }, { kind: 'gem', gem: 'athena', count: 20 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
+    goals: [{ kind: 'vines', count: 8 }, { kind: 'gem', gem: 'athena', count: 28 }],
+    // Shape: Twin Archway Columns
     layout: [
+      '#......#',
+      '..V..V..',
+      '..#..#..',
+      '.V#..#V.',
+      '.V#..#V.',
+      '..V..V..',
       '........',
-      '..1..1..',
-      '.1....1.',
-      '........',
-      '........',
-      '.1....1.',
-      '..1..1..',
-      '........'
+      '#......#'
     ],
-    tip: 'Verzamel de Olijfbladen van Athena terwijl je de kisten breekt.'
+    tip: 'De dubbele zuilen verdelen de poort — gebruik bommen om beide kanten tegelijk te raken.'
   },
 
   // --- Chapter 2: De Bronnen van Wijsheid (Levels 8-14) ---
   {
     id: 8, chapter: 2, title: 'Het Pad van Delphi', moves: 30, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'relic', count: 1 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
+    goals: [{ kind: 'relic', count: 2 }, { kind: 'gem', gem: 'apollo', count: 24 }],
+    // Shape: Sacred Oracle Corridor (clean drop columns 2 & 5)
     layout: [
+      '#.R..R.#',
       '........',
+      '#......#',
       '........',
-      '...R....',
+      '#......#',
       '........',
-      '........',
-      '........',
-      '........',
+      '#......#',
       '........'
     ],
-    tip: 'Laat het heilige reliek naar beneden glijden door de openingen.'
+    tip: 'Speel stenen weg onder de Gouden Uilen zodat ze helemaal tot de onderste rij zakken!'
   },
   {
     id: 9, chapter: 2, title: 'De Zware Kist', moves: 30, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'crate', count: 4 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
+    goals: [{ kind: 'crate', count: 6 }, { kind: 'gem', gem: 'zeus', count: 26 }],
+    // Shape: Diamond Courtyard
     layout: [
-      '........',
+      '##....##',
+      '#......#',
       '..2..2..',
-      '........',
-      '........',
-      '........',
+      '..1..1..',
+      '..1..1..',
       '..2..2..',
-      '........',
-      '........'
+      '#......#',
+      '##....##'
     ],
-    tip: 'Dubbele kisten hebben twee hits nodig. Wees geduldig!'
+    tip: 'Verstevigde kisten hebben twee treffers nodig — maak 4-op-een-rij bliksems!'
   },
   {
     id: 10, chapter: 2, title: 'Mozaïek van Poseidon', moves: 32, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'marble_floor', count: 10 }, { kind: 'gem', gem: 'poseidon', count: 25 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
+    goals: [{ kind: 'marble_floor', count: 12 }, { kind: 'gem', gem: 'poseidon', count: 28 }],
+    // Shape: Trident Harbor Basin
     layout: [
-      'MMMM....',
-      'MMMM....',
+      '.#.##.#.',
       '........',
+      '.MMMMMM.',
+      '.M....M.',
+      '.M....M.',
+      '.MMMMMM.',
       '........',
-      '....MMMM',
-      '....MMMM',
-      '........',
-      '........'
+      '#......#'
     ],
-    tip: 'Focus op de blauwe Drietanden terwijl je het mozaïek reinigt.'
+    tip: 'Reinig het hele mozaïek van Poseidon en verzamel Saffieren Godenbeeldjes.'
   },
   {
-    id: 11, chapter: 2, title: 'Het Labyrint', moves: 35, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
-    goals: [{ kind: 'crate', count: 2 }, { kind: 'vines', count: 2 }],
-    layout: [
-      '#..#..#.',
-      '.1....V.',
-      '..#..#..',
-      '........',
-      '........',
-      '..#..#..',
-      '.V....1.',
-      '.#..#..#'
-    ],
-    tip: 'Navigeer door het labyrint om alle obstakels te bereiken.'
-  },
-  {
-    id: 12, chapter: 2, title: 'Twee Bronnen', moves: 35, rows: 8, cols: 8,
+    id: 11, chapter: 2, title: 'Het Labyrint', moves: 34, rows: 8, cols: 8,
     gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
-    goals: [{ kind: 'relic', count: 2 }],
+    goals: [{ kind: 'crate', count: 6 }, { kind: 'vines', count: 6 }],
+    // Shape: Minoan Pillared Courtyard
     layout: [
-      '..R..R..',
       '........',
-      '...##...',
-      '...#....',
-      '...#....',
-      '...##...',
-      '........',
+      '.#1..V#.',
+      '..V..1..',
+      '.1....V.',
+      '.V....1.',
+      '..1..V..',
+      '.#V..1#.',
       '........'
     ],
-    tip: 'Beide relieken moeten de onderkant van het bord bereiken.'
+    tip: 'Gebruik de open middenhal om grote power-up combo’s te bouwen.'
+  },
+  {
+    id: 12, chapter: 2, title: 'Twee Bronnen', moves: 34, rows: 8, cols: 8,
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
+    goals: [{ kind: 'relic', count: 2 }, { kind: 'gem', gem: 'poseidon', count: 26 }],
+    // Shape: Twin Waterfall Channels
+    layout: [
+      '.R.##.R.',
+      '...##...',
+      '........',
+      '...##...',
+      '...##...',
+      '........',
+      '...##...',
+      '........'
+    ],
+    tip: 'Beide relikwieën dalen links en rechts van de middenmuur af naar de bodem.'
   },
   {
     id: 13, chapter: 2, title: 'De Wijze Odysseus', moves: 35, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
-    goals: [{ kind: 'gem', gem: 'apollo', count: 30 }, { kind: 'crate', count: 4 }],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
+    goals: [{ kind: 'gem', gem: 'apollo', count: 32 }, { kind: 'crate', count: 6 }],
+    // Shape: Aegean Trireme Hull
     layout: [
       '........',
       '.1....1.',
-      '..#..#..',
+      '..1..1..',
       '........',
-      '........',
-      '..#..#..',
-      '.1....1.',
-      '........'
+      '#......#',
+      '#.1..1.#',
+      '##....##',
+      '###..###'
     ],
-    tip: 'Verzeld de Zonnemunten van Apollo, maar let op de kisten!'
+    tip: 'Het bord loopt spits toe als een Grieks schip — richt power-ups omlaag!'
   },
   {
-    id: 14, chapter: 2, title: 'Orakel van Delphi', moves: 38, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
-    goals: [{ kind: 'relic', count: 1 }, { kind: 'marble_floor', count: 8 }],
+    id: 14, chapter: 2, title: 'Orakel van Delphi', moves: 36, rows: 8, cols: 8,
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
+    goals: [{ kind: 'relic', count: 2 }, { kind: 'marble_floor', count: 10 }],
+    // Shape: Circular Sanctuary Ring
     layout: [
-      '...R....',
-      '..MMM...',
-      '.M...M..',
-      '........',
-      '........',
-      '.M...M..',
-      '..MMM...',
-      '........'
+      '##R..R##',
+      '#......#',
+      '..MMMM..',
+      '.MM..MM.',
+      '.MM..MM.',
+      '..MMMM..',
+      '#......#',
+      '##....##'
     ],
-    tip: 'Laat het reliek zakken terwijl je het orakel reinigt.'
+    tip: 'Laat de twee orakel-uilen zakken terwijl je de marmeren vloer reinigt.'
   },
 
   // --- Chapter 3: Het Heiligdom van Zeus (Levels 15-20) ---
   {
     id: 15, chapter: 3, title: 'De Trap naar Olympos', moves: 38, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
-    goals: [{ kind: 'crate', count: 6 }, { kind: 'vines', count: 6 }],
+    gemTypes: ALL_SIX,
+    goals: [{ kind: 'crate', count: 8 }, { kind: 'vines', count: 8 }],
+    // Shape: Ascending Marble Staircase
     layout: [
-      '..VVVV..',
-      '.1....1.',
-      '..V..V..',
-      '.1....1.',
-      '..V..V..',
-      '.1....1.',
-      '..VVVV..',
-      '........'
+      '....####',
+      '.1V...##',
+      '.V1..1V#',
+      '..1V.V1.',
+      '.V1..1V.',
+      '#1V..V1.',
+      '##...1V.',
+      '####....'
     ],
-    tip: 'Klim de trap op door zowel kisten als ranken te verwijderen.'
+    tip: 'Alle 6 Griekse schatten doen mee! Combineer power-ups voor maximale kettingreacties.'
   },
   {
-    id: 16, chapter: 3, title: 'De Bliksemstorm', moves: 40, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
-    goals: [{ kind: 'gem', gem: 'zeus', count: 50 }],
+    id: 16, chapter: 3, title: 'De Bliksemstorm', moves: 38, rows: 8, cols: 8,
+    gemTypes: ALL_SIX,
+    goals: [{ kind: 'gem', gem: 'zeus', count: 40 }, { kind: 'marble_floor', count: 8 }],
+    // Shape: Temple Colonnade Courtyard (2x2 center altar)
     layout: [
       '........',
-      '..####..',
-      '..#..#..',
-      '..#..#..',
-      '..####..',
-      '........',
-      '........',
+      '.MM..MM.',
+      '.M....M.',
+      '...##...',
+      '...##...',
+      '.M....M.',
+      '.MM..MM.',
       '........'
     ],
-    tip: 'Verzamel veel Bliksemschichten van Zeus in deze beperkte ruimte.'
+    tip: 'Speel rondom het centrale altaar en verzamel 40 Gouden Munten van Zeus!'
   },
   {
     id: 17, chapter: 3, title: 'Het Amfitheater', moves: 40, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
-    goals: [{ kind: 'marble_floor', count: 12 }, { kind: 'crate', count: 4 }],
+    gemTypes: ALL_SIX,
+    goals: [{ kind: 'marble_floor', count: 12 }, { kind: 'crate', count: 6 }],
+    // Shape: Grand Semicircle Theater
     layout: [
+      '##....##',
+      '#.MMMM.#',
+      '.MM11MM.',
+      '.M1..1M.',
+      '.M1..1M.',
+      '.MMMMMM.',
       '........',
-      '.MMMMMM.',
-      '.M....M.',
-      '.M.11.M.',
-      '.M.11.M.',
-      '.M....M.',
-      '.MMMMMM.',
       '........'
     ],
-    tip: 'Het amfitheater vereist precisie om alle niveaus te reinigen.'
+    tip: 'Breek het hart van het amfitheater open om alle marmeren trappen te bereiken.'
   },
   {
-    id: 18, chapter: 3, title: 'De Oase', moves: 42, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
-    goals: [{ kind: 'gem', gem: 'athena', count: 40 }, { kind: 'vines', count: 10 }],
+    id: 18, chapter: 3, title: 'De Oase', moves: 40, rows: 8, cols: 8,
+    gemTypes: ALL_SIX,
+    goals: [{ kind: 'gem', gem: 'athena', count: 36 }, { kind: 'vines', count: 10 }],
+    // Shape: Olive Leaf Shield
     layout: [
-      '..VVVV..',
-      '.V....V.',
-      'V......V',
+      '###..###',
+      '#.V..V.#',
+      '.V.VV.V.',
       '........',
       '........',
-      'V......V',
-      '.V....V.',
-      '..VVVV..'
+      '.V.VV.V.',
+      '#.V..V.#',
+      '###..###'
     ],
-    tip: 'Een rustpunt in je reis. Geniet van de overvloed van Demeter.'
+    tip: 'Snoei alle klimop op het olijfschild weg en verzamel Heilige Olijfkransen.'
   },
   {
     id: 19, chapter: 3, title: 'De Wacht van Athena', moves: 42, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
-    goals: [{ kind: 'relic', count: 1 }, { kind: 'crate', count: 4 }],
+    gemTypes: ALL_SIX,
+    goals: [{ kind: 'relic', count: 2 }, { kind: 'crate', count: 6 }],
+    // Shape: Fortress Bastion
     layout: [
-      '...R....',
-      '..2.2...',
+      '#.R..R.#',
+      '..2..2..',
+      '........',
+      '#1....1#',
+      '#1....1#',
       '........',
       '........',
-      '........',
-      '........',
-      '..2.2...',
-      '........'
+      '##....##'
     ],
-    tip: 'De laatste proef voor de tempel. Wees wijs als Athena.'
+    tip: 'Breek de buitenste kisten en laat beide gouden uilen veilig beneden aankomen.'
   },
   {
     id: 20, chapter: 3, title: 'De Kroon van Olympos', moves: 45, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
+    gemTypes: ALL_SIX,
     goals: [{ kind: 'crate', count: 8 }, { kind: 'vines', count: 8 }, { kind: 'marble_floor', count: 12 }],
+    // Shape: Crown of Mount Olympus
     layout: [
-      '..VVVV..',
-      '.2....2.',
+      '.#.##.#.',
+      '.V2..2V.',
       'V.MMMM.V',
-      '.M.22.M.',
-      '.M.22.M.',
+      '.M1..1M.',
+      '.M1..1M.',
       'V.MMMM.V',
-      '.2....2.',
-      '..VVVV..'
+      '#V2..2V#',
+      '##....##'
     ],
-    tip: 'Het finale level! Herstel de kroon van Olympos zelf.'
+    tip: 'De grote finale op de top van Olympos! Gebruik alle goddelijke combo’s voor de kroon.'
   }
 ];
 

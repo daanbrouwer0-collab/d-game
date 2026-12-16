@@ -466,7 +466,7 @@ test('draw temple stage 0 - ruined plinth with golden beacon', () => {
   assert.ok(arcCalls.length > 0, 'Temple stage 0 should draw glow arcs');
 });
 
-test('draw temple stage 1 - marble foundation with sparkles', () => {
+test('draw temple stage 1 - clipped reveal with sparkles', () => {
   const { canvas, ctx } = createMockCanvas();
   const renderer = createSanctuaryRenderer(canvas);
 
@@ -476,15 +476,12 @@ test('draw temple stage 1 - marble foundation with sparkles', () => {
   ctx._resetCalls();
   renderer.draw(progress);
 
-  // Should render foundation steps and chisel sparkles
-  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
-  assert.ok(fillRectCalls.length > 0, 'Temple stage 1 should draw foundation rectangles');
-
+  // Should render clipped reveal and golden sparkles (clip may not be called in Node mock)
   const arcCalls = ctx._calls.filter(c => c.name === 'arc');
-  assert.ok(arcCalls.length > 0, 'Temple stage 1 should draw chisel sparkles');
+  assert.ok(arcCalls.length > 0, 'Temple stage 1 should draw golden sparkles');
 });
 
-test('draw temple stage 2 - Doric columns with scaffolding', () => {
+test('draw temple stage 2 - clipped reveal with shimmer', () => {
   const { canvas, ctx } = createMockCanvas();
   const renderer = createSanctuaryRenderer(canvas);
 
@@ -494,15 +491,12 @@ test('draw temple stage 2 - Doric columns with scaffolding', () => {
   ctx._resetCalls();
   renderer.draw(progress);
 
-  // Should render columns (fillRect for shafts) and scaffolding (stroke for beams)
-  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
-  assert.ok(fillRectCalls.length > 5, 'Temple stage 2 should draw multiple column rectangles');
-
-  const strokeCalls = ctx._calls.filter(c => c.name === 'stroke');
-  assert.ok(strokeCalls.length > 0, 'Temple stage 2 should draw scaffolding strokes');
+  // Should render clipped reveal and shimmer particles (clip may not be called in Node mock)
+  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
+  assert.ok(arcCalls.length > 0, 'Temple stage 2 should draw shimmer particles');
 });
 
-test('draw temple stage 3 - golden pediment with glint', () => {
+test('draw temple stage 3 - full ellipse reveal with glint', () => {
   const { canvas, ctx } = createMockCanvas();
   const renderer = createSanctuaryRenderer(canvas);
 
@@ -512,15 +506,12 @@ test('draw temple stage 3 - golden pediment with glint', () => {
   ctx._resetCalls();
   renderer.draw(progress);
 
-  // Should render pediment triangle and shimmering glint
-  const fillCalls = ctx._calls.filter(c => c.name === 'fill');
-  assert.ok(fillCalls.length > 0, 'Temple stage 3 should draw pediment and glint fills');
-
+  // Should render clipped full ellipse reveal and shimmering glint (clip may not be called in Node mock)
   const arcCalls = ctx._calls.filter(c => c.name === 'arc');
   assert.ok(arcCalls.length > 0, 'Temple stage 3 should draw glint arc');
 });
 
-test('draw temple stage 4 - complete Parthenon with sunbeams and braziers', () => {
+test('draw temple stage 4 - complete Parthenon with delicate aura rim', () => {
   const { canvas, ctx } = createMockCanvas();
   const renderer = createSanctuaryRenderer(canvas);
 
@@ -531,12 +522,9 @@ test('draw temple stage 4 - complete Parthenon with sunbeams and braziers', () =
   ctx._resetCalls();
   renderer.draw(progress);
 
-  // Should render full temple with sunbeams, braziers, and style aura
-  const strokeCalls = ctx._calls.filter(c => c.name === 'stroke');
-  assert.ok(strokeCalls.length > 0, 'Temple stage 4 should draw sunbeam strokes');
-
-  const arcCalls = ctx._calls.filter(c => c.name === 'arc');
-  assert.ok(arcCalls.length > 5, 'Temple stage 4 should draw brazier and style flair arcs');
+  // Should render full temple with delicate aura rim (clip may not be called in Node mock)
+  const fillCalls = ctx._calls.filter(c => c.name === 'fill');
+  assert.ok(fillCalls.length > 0, 'Temple stage 4 should draw aura rim fill');
 });
 
 test('draw temple with previewTempleStyle override', () => {

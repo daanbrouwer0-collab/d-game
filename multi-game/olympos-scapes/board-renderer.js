@@ -134,77 +134,191 @@ export function createBoardRenderer(canvas) {
 
   // ---- Drawing helpers ----
 
-  function drawBackground() {
-    if (!ctx) return;
+  function drawShapedBoardFrame(grid) {
+    if (!ctx || !grid) return;
+
+    // 1. Soft warm drop shadow beneath active cells so the board floats organically
+    ctx.save();
+    ctx.shadowColor = 'rgba(68, 45, 20, 0.35)';
+    ctx.shadowBlur = cellSize * 0.25;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = cellSize * 0.15;
     
-    // Sunlit Gardenscapes warm marble border frame
-    const bx = boardX - 8;
-    const by = boardY - 8;
-    const bw = cellSize * 8 + 16;
-    const bh = cellSize * 8 + 16;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (!grid[r][c].blocked) {
+          const x = boardX + c * cellSize;
+          const y = boardY + r * cellSize;
+          ctx.fillStyle = 'rgba(244, 232, 206, 0.9)'; // warm travertine base
+          ctx.fillRect(x, y, cellSize, cellSize);
+        }
+      }
+    }
+    ctx.restore();
 
-    // Outer antique gold marble gradient
-    const borderGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
-    borderGrad.addColorStop(0, '#e8d48b');
-    borderGrad.addColorStop(0.3, '#fffde0');
-    borderGrad.addColorStop(0.7, '#c9a227');
-    borderGrad.addColorStop(1, '#8b6914');
+    // 2. Carved antique-gold & warm travertine marble outer rim strips ONLY on exposed edges
+    const rimWidth = Math.max(3, cellSize * 0.12);
+    
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (grid[r][c].blocked) continue;
 
-    ctx.fillStyle = borderGrad;
-    ctx.fillRect(bx, by, bw, bh);
+        const x = boardX + c * cellSize;
+        const y = boardY + r * cellSize;
 
-    // Inner bevel highlight
-    ctx.strokeStyle = 'rgba(255, 253, 224, 0.8)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+        // Check Top neighbor
+        if (r === 0 || grid[r - 1][c].blocked) {
+          drawRimStrip(x, y - rimWidth / 2, cellSize, rimWidth, true);
+        }
+        // Check Bottom neighbor
+        if (r === 7 || grid[r + 1][c].blocked) {
+          drawRimStrip(x, y + cellSize - rimWidth / 2, cellSize, rimWidth, true);
+        }
+        // Check Left neighbor
+        if (c === 0 || grid[r][c - 1].blocked) {
+          drawRimStrip(x - rimWidth / 2, y, rimWidth, cellSize, false);
+        }
+        // Check Right neighbor
+        if (c === 7 || grid[r][c + 1].blocked) {
+          drawRimStrip(x + cellSize - rimWidth / 2, y, rimWidth, cellSize, false);
+        }
+      }
+    }
 
-    // Inner dark shadow bevel
-    ctx.strokeStyle = 'rgba(68, 45, 20, 0.3)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx + 3, by + 3, bw - 6, bh - 6);
+    // 3. Small golden corner accents at convex corners
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (grid[r][c].blocked) continue;
 
-    // Meander frame pattern on border
-    const inset = 6;
-    ctx.strokeStyle = '#b8960f';
-    ctx.lineWidth = 1.5;
-    drawMeanderFrame(bx + inset, by + inset, bw - inset * 2, bh - inset * 2);
+        const x = boardX + c * cellSize;
+        const y = boardY + r * cellSize;
+
+        const isTopOpen = (r === 0 || grid[r - 1][c].blocked);
+        const isBottomOpen = (r === 7 || grid[r + 1][c].blocked);
+        const isLeftOpen = (c === 0 || grid[r][c - 1].blocked);
+        const isRightOpen = (c === 7 || grid[r][c + 1].blocked);
+
+        // Top-Left corner
+        if (isTopOpen && isLeftOpen) {
+          drawGoldenBead(x, y);
+        }
+        // Top-Right corner
+        if (isTopOpen && isRightOpen) {
+          drawGoldenBead(x + cellSize, y);
+        }
+        // Bottom-Left corner
+        if (isBottomOpen && isLeftOpen) {
+          drawGoldenBead(x, y + cellSize);
+        }
+        // Bottom-Right corner
+        if (isBottomOpen && isRightOpen) {
+          drawGoldenBead(x + cellSize, y + cellSize);
+        }
+      }
+    }
+
+    // 4. Delicate sunlit floating olive leaves / golden dust motes in the cutouts
+    drawCutoutDecorations(grid);
   }
 
-  function drawMeanderFrame(x, y, w, h) {
-    // Simplified Greek key pattern along edges
-    const step = cellSize * 0.4;
+  function drawRimStrip(x, y, w, h, isHorizontal) {
+    ctx.save();
+    
+    // Warm travertine marble base for the rim
+    const grad = isHorizontal 
+      ? ctx.createLinearGradient(x, y, x, y + h)
+      : ctx.createLinearGradient(x, y, x + w, y);
+      
+    grad.addColorStop(0, '#fffde0'); // light highlight edge
+    grad.addColorStop(0.5, '#e8d48b'); // antique gold core
+    grad.addColorStop(1, '#c9a227'); // darker inner bevel
+    
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+
+    // Subtle carved highlight line inside the rim
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    // Top edge
-    for (let i = x; i < x + w - step; i += step) {
-      ctx.moveTo(i, y);
-      ctx.lineTo(i + step * 0.3, y);
-      ctx.lineTo(i + step * 0.3, y + step * 0.2);
-      ctx.lineTo(i + step * 0.6, y + step * 0.2);
-      ctx.lineTo(i + step * 0.6, y);
-    }
-    // Bottom edge
-    for (let i = x; i < x + w - step; i += step) {
-      ctx.moveTo(i, y + h);
-      ctx.lineTo(i + step * 0.3, y + h);
-      ctx.lineTo(i + step * 0.3, y + h - step * 0.2);
-      ctx.lineTo(i + step * 0.6, y + h - step * 0.2);
-      ctx.lineTo(i + step * 0.6, y + h);
-    }
-    // Left edge
-    for (let i = y; i < y + h - step; i += step) {
-      ctx.moveTo(x, i);
-      ctx.lineTo(x + step * 0.2, i);
-      ctx.lineTo(x + step * 0.2, i + step * 0.3);
-      ctx.lineTo(x, i + step * 0.3);
-    }
-    // Right edge
-    for (let i = y; i < y + h - step; i += step) {
-      ctx.moveTo(x + w, i);
-      ctx.lineTo(x + w - step * 0.2, i);
-      ctx.lineTo(x + w - step * 0.2, i + step * 0.3);
-      ctx.lineTo(x + w, i + step * 0.3);
+    if (isHorizontal) {
+      ctx.moveTo(x, y + h * 0.3);
+      ctx.lineTo(x + w, y + h * 0.3);
+    } else {
+      ctx.moveTo(x + w * 0.3, y);
+      ctx.lineTo(x + w * 0.3, y + h);
     }
     ctx.stroke();
+
+    // Dark outer edge definition
+    ctx.strokeStyle = 'rgba(139, 105, 20, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.restore();
+  }
+
+  function drawGoldenBead(cx, cy) {
+    ctx.save();
+    const r = cellSize * 0.15;
+    
+    // Glowing golden corner bead
+    const grad = ctx.createRadialGradient(cx - r*0.3, cy - r*0.3, 0, cx, cy, r);
+    grad.addColorStop(0, '#fffde0');
+    grad.addColorStop(0.4, '#ffd700');
+    grad.addColorStop(1, '#b8860b');
+    
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Subtle outer rim for the bead
+    ctx.strokeStyle = 'rgba(139, 105, 20, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    
+    ctx.restore();
+  }
+
+  function drawCutoutDecorations(grid) {
+    // Find blocked cells and render very subtle floating motes/leaves inside them
+    // To keep it clean, we just use a few fixed relative positions per cutout block
+    ctx.save();
+    const t = animTime * 0.001;
+    
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (grid[r][c].blocked) {
+          // Only draw decorations in some cutouts to avoid clutter
+          const hash = (r * 7 + c * 13) % 5;
+          if (hash === 0 || hash === 2) {
+            const x = boardX + c * cellSize + cellSize / 2;
+            const y = boardY + r * cellSize + cellSize / 2;
+            
+            // Gentle floating motion
+            const floatY = Math.sin(t + r + c) * cellSize * 0.1;
+            
+            // Golden sun-mote
+            ctx.globalAlpha = 0.3 + 0.2 * Math.sin(t * 2 + r);
+            ctx.fillStyle = '#fffde0';
+            ctx.beginPath();
+            ctx.arc(x, y + floatY, cellSize * 0.05, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Tiny olive leaf silhouette
+            if (hash === 2) {
+              ctx.globalAlpha = 0.15;
+              ctx.fillStyle = '#43c778';
+              ctx.beginPath();
+              ctx.ellipse(x + cellSize*0.2, y - floatY, cellSize * 0.1, cellSize * 0.04, Math.PI/4, 0, Math.PI*2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   function drawTileCell(row, col) {
@@ -933,40 +1047,56 @@ export function createBoardRenderer(canvas) {
   }
 
   function drawVines(cx, cy, size) {
-    const r = size * 0.4;
+    const r = size * 0.45; // slightly larger to hug the edges
     ctx.save();
 
-    // Tangled emerald ivy strips crossing over the gem
+    // Crisp emerald ivy tendrils hugging the outer rim/corners so the gem inside is visible!
     ctx.strokeStyle = '#2d8a4e';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    // Main vine strands
+    // Draw curly vines around the perimeter
     ctx.beginPath();
-    ctx.moveTo(cx - r, cy - r * 0.5);
-    ctx.quadraticCurveTo(cx, cy + r * 0.3, cx + r, cy - r * 0.2);
+    // Top edge curl
+    ctx.moveTo(cx - r, cy - r * 0.8);
+    ctx.quadraticCurveTo(cx - r * 0.5, cy - r * 1.1, cx, cy - r);
+    ctx.quadraticCurveTo(cx + r * 0.5, cy - r * 0.9, cx + r, cy - r * 0.8);
+    
+    // Right edge curl
+    ctx.quadraticCurveTo(cx + r * 1.1, cy - r * 0.3, cx + r, cy);
+    ctx.quadraticCurveTo(cx + r * 0.9, cy + r * 0.5, cx + r, cy + r);
+    
+    // Bottom edge curl
+    ctx.quadraticCurveTo(cx + r * 0.5, cy + r * 1.1, cx, cy + r);
+    ctx.quadraticCurveTo(cx - r * 0.5, cy + r * 0.9, cx - r, cy + r);
+    
+    // Left edge curl
+    ctx.quadraticCurveTo(cx - r * 1.1, cy + r * 0.3, cx - r, cy);
+    ctx.quadraticCurveTo(cx - r * 0.9, cy - r * 0.5, cx - r, cy - r * 0.8);
+    
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.7, cy + r * 0.6);
-    ctx.quadraticCurveTo(cx + r * 0.2, cy - r * 0.4, cx + r * 0.8, cy + r * 0.3);
-    ctx.stroke();
-
-    // Small leaves
+    // Small bright green leaves sprouting from the vines
     const leafPositions = [
-      [cx - r * 0.3, cy - r * 0.2],
-      [cx + r * 0.4, cy + r * 0.1],
-      [cx - r * 0.1, cy + r * 0.4]
+      [cx - r * 0.6, cy - r * 0.9],
+      [cx + r * 0.8, cy - r * 0.4],
+      [cx + r * 0.7, cy + r * 0.8],
+      [cx - r * 0.9, cy + r * 0.3]
     ];
+    
     for (const [lx, ly] of leafPositions) {
       ctx.beginPath();
-      ctx.ellipse(lx, ly, r * 0.15, r * 0.08, Math.PI / 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#43c778';
+      ctx.ellipse(lx, ly, r * 0.2, r * 0.1, Math.PI / 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#43c778'; // brighter emerald for contrast
       ctx.fill();
     }
 
-    // Dark overlay to show coverage
-    ctx.fillStyle = 'rgba(20, 80, 40, 0.25)';
+    // VERY subtle dark vignette ONLY at the very edges to give depth without hiding the gem
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r);
+    grad.addColorStop(0, 'rgba(20, 80, 40, 0)');
+    grad.addColorStop(1, 'rgba(20, 80, 40, 0.3)');
+    ctx.fillStyle = grad;
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
     ctx.restore();
@@ -1383,8 +1513,8 @@ export function createBoardRenderer(canvas) {
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
-    // Background
-    drawBackground();
+    // Background (shaped board frame)
+    drawShapedBoardFrame(state.grid);
 
     // If we're animating a step, render that specific phase
     if (currentStep) {
@@ -1396,10 +1526,10 @@ export function createBoardRenderer(canvas) {
           drawSwapPhase(currentStep, progress);
           break;
         case 'invalid_swap':
-          drawInvalidSwapPhase(currentStep, progress);
+          drawInvalidSwapPhase(currentStep, progress, state);
           break;
         case 'pop':
-          drawPopPhase(currentStep, progress);
+          drawPopPhase(currentStep, progress, state);
           break;
         case 'fall':
           drawFallPhase(currentStep, progress);
@@ -1539,14 +1669,17 @@ export function createBoardRenderer(canvas) {
     }
   }
 
-  function drawInvalidSwapPhase(step, progress) {
+  function drawInvalidSwapPhase(step, progress, state) {
     // Slide out to 0.72 and bounce back using sin curve
     const t = Math.sin(progress * Math.PI) * 0.72;
+    
+    // Use gridBefore to ensure we never flash blank if gridAfter is missing or mismatched
+    const renderGrid = step.gridBefore || state.grid;
 
     // Draw all cells normally first
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
-        const cell = step.gridBefore ? step.gridBefore[r][c] : null;
+        const cell = renderGrid[r][c];
         if (!cell || cell.blocked) continue;
 
         // Skip the two cells being bounced
@@ -1578,20 +1711,21 @@ export function createBoardRenderer(canvas) {
 
     const x1 = boardX + step.c1 * cellSize + dx * cellSize * t;
     const y1 = boardY + step.r1 * cellSize + dy * cellSize * t;
-    if (step.gridBefore) drawTileAt(x1, y1, step.gridBefore[step.r1][step.c1], 1.0);
+    drawTileAt(x1, y1, renderGrid[step.r1][step.c1], 1.0);
 
     const x2 = boardX + step.c2 * cellSize - dx * cellSize * t;
     const y2 = boardY + step.r2 * cellSize - dy * cellSize * t;
-    if (step.gridBefore) drawTileAt(x2, y2, step.gridBefore[step.r2][step.c2], 1.0);
+    drawTileAt(x2, y2, renderGrid[step.r2][step.c2], 1.0);
   }
 
-  function drawPopPhase(step, progress) {
-    // Render gridAfter underneath while animating matched cells shrinking/flashing
+  function drawPopPhase(step, progress, state) {
+    // Use gridBefore for popping cells so we can see the gem shrinking!
     const t = easeOutQuad(progress);
+    const renderGrid = step.gridBefore || state.grid;
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
-        const cell = step.gridAfter[r][c];
+        const cell = renderGrid[r][c];
         if (cell.blocked) continue;
 
         drawTileCell(r, c);
@@ -1604,7 +1738,7 @@ export function createBoardRenderer(canvas) {
         const isPopped = step.matchedCells.some(mc => mc.row === r && mc.col === c);
 
         if (isPopped) {
-          // Shrink and flash effect
+          // Shrink and flash effect using the original gem from gridBefore
           const scale = 1 - t * 0.8;
           const alpha = 1 - t;
           ctx.save();
@@ -1640,11 +1774,12 @@ export function createBoardRenderer(canvas) {
             }
           }
         } else {
-          // Normal rendering
-          if (cell.powerup) {
-            drawPowerUp(cx, cy, cellSize, cell.powerup);
-          } else if (cell.gem && cell.crateHp === 0 && !cell.relic) {
-            drawGem(cx, cy, cellSize, cell.gem);
+          // Normal rendering from gridAfter (since gems might have shifted)
+          const afterCell = step.gridAfter ? step.gridAfter[r][c] : cell;
+          if (afterCell.powerup) {
+            drawPowerUp(cx, cy, cellSize, afterCell.powerup);
+          } else if (afterCell.gem && afterCell.crateHp === 0 && !afterCell.relic) {
+            drawGem(cx, cy, cellSize, afterCell.gem);
           }
         }
 

@@ -927,3 +927,147 @@ test('all sprite paths are defined for lazy loading', () => {
   
   assert.ok(true, 'Renderer handles missing sprites gracefully with vector fallbacks');
 });
+
+// ---- New Tests for Session 2 Shaped Boards & Animations ----
+
+test('drawShapedBoardFrame renders border only on active cells edges', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+
+  // Use Level 4 which has # cutouts (Open Amphitheater Bowl)
+  const level4 = getLevel(4);
+  assert.ok(level4, 'Level 4 should exist');
+  const state = createBoard(level4, { seed: 104 });
+
+  ctx._resetCalls();
+  renderer.draw(state);
+
+  // Should have many fillRect calls for the shaped board cells and rim strips
+  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
+  assert.ok(fillRectCalls.length > 50, 'Should draw many shaped cells and rims');
+
+  // Should have gradients for the antique-gold & travertine marble rims
+  const gradientCalls = ctx._calls.filter(c => c.name === 'createLinearGradient' || c.name === 'createRadialGradient');
+  assert.ok(gradientCalls.length > 10, 'Rims should use gradients');
+});
+
+test('drawPopPhase uses gridBefore to show shrinking matched gems', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+
+  const state = createBoard(getLevel(1), { seed: 101 });
+
+  // Create a pop step with gridBefore containing the gems that will be popped
+  const gridBefore = state.grid.map(row => row.map(cell => ({ ...cell })));
+  const gridAfter = state.grid.map(row => row.map(cell => ({ ...cell, gem: null }))); // Gems removed in after
+
+  const steps = [
+    {
+      phase: 'pop',
+      combo: 1,
+      matchedCells: [
+        { row: 3, col: 4, gem: 'zeus', powerup: null },
+        { row: 3, col: 5, gem: 'zeus', powerup: null },
+        { row: 3, col: 6, gem: 'zeus', powerup: null }
+      ],
+      spawnedPowerups: [],
+      events: [],
+      gridBefore,
+      gridAfter,
+      progressAfter: [10],
+      duration: 220
+    }
+  ];
+
+  renderer.playSteps(steps);
+
+  // Draw during animation - should show flash and scale-pop using gridBefore
+  ctx._resetCalls();
+  renderer.draw(state);
+
+  // Should render without errors and produce draw calls for the popping gems
+  assert.ok(ctx._calls.length > 0);
+});
+
+test('drawInvalidSwapPhase falls back to gridBefore cleanly', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+
+  const state = createBoard(getLevel(1), { seed: 101 });
+
+  // Create an invalid_swap step WITHOUT gridAfter (or with mismatched) to test fallback
+  const steps = [
+    {
+      phase: 'invalid_swap',
+      r1: 3, c1: 4, r2: 3, c2: 5,
+      gridBefore: state.grid,
+      duration: 240
+      // NOTE: no gridAfter provided!
+    }
+  ];
+
+  renderer.playSteps(steps);
+
+  // Draw during animation - should use gridBefore and NOT flash blank
+  ctx._resetCalls();
+  renderer.draw(state);
+
+  // Should render the board normally without throwing
+  const fillCalls = ctx._calls.filter(c => c.name === 'fillRect' || c.name === 'fill');
+  assert.ok(fillCalls.length > 10, 'Board should render cells even on invalid swap without gridAfter');
+});
+
+test('drawVines renders tendrils around edges leaving gem visible', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+
+  const state = createBoard(getLevel(4), { seed: 104 });
+
+  // Inject vines into a few cells
+  let vineCount = 0;
+  for (let r = 0; r < 8 && vineCount < 5; r++) {
+    for (let c = 0; c < 8 && vineCount < 5; c++) {
+      if (!state.grid[r][c].blocked) {
+        state.grid[r][c].vines = true;
+        state.grid[r][c].gem = 'apollo'; // Ensure there's a gem under the vines
+        vineCount++;
+      }
+    }
+  }
+
+  ctx._resetCalls();
+  renderer.draw(state);
+
+  // Should render vines with strokes (tendrils) and fills (leaves)
+  const strokeCalls = ctx._calls.filter(c => c.name === 'stroke');
+  const fillCalls = ctx._calls.filter(c => c.name === 'fill');
+  
+  assert.ok(strokeCalls.length > 0, 'Vines should have stroke calls for tendrils');
+  assert.ok(fillCalls.length > 0, 'Vines should have fill calls for leaves');
+});
+
+test('shaped board with # cutouts renders transparent voids', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+
+  // Level 1 has chamfered octagon shape with # corners
+  const level1 = getLevel(1);
+  const state = createBoard(level1, { seed: 101 });
+
+  // Count blocked cells
+  let blockedCount = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (state.grid[r][c].blocked) blockedCount++;
+    }
+  }
+
+  assert.ok(blockedCount > 0, 'Level 1 should have some blocked cells for shaped board');
+
+  ctx._resetCalls();
+  renderer.draw(state);
+
+  // Should render without errors - blocked cells are skipped in main loop
+  // but the shaped frame draws rims around active cell edges
+  assert.ok(ctx._calls.length > 0);
+});

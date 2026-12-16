@@ -112,7 +112,7 @@ export function createSanctuaryRenderer(canvas) {
 
     // Draw restored image or gradient fallback inside ellipse
     if (restoredLoaded && restoredImage) {
-      ctx.globalAlpha = (stage >= 2 || isPreview) ? 1.0 : 0.48;
+      ctx.globalAlpha = (stage >= 2 || isPreview) ? 1.0 : 0.55;
       ctx.drawImage(restoredImage, 0, 0, width, height);
     } else {
       // Gradient fallback for restored zone
@@ -124,7 +124,7 @@ export function createSanctuaryRenderer(canvas) {
         grad.addColorStop(0, 'rgba(200, 200, 180, 0.5)');
         grad.addColorStop(1, 'rgba(150, 140, 120, 0.3)');
       }
-      ctx.globalAlpha = (stage >= 2 || isPreview) ? 1.0 : 0.48;
+      ctx.globalAlpha = (stage >= 2 || isPreview) ? 1.0 : 0.55;
       ctx.fillStyle = grad;
       ctx.fill();
     }
@@ -153,76 +153,36 @@ export function createSanctuaryRenderer(canvas) {
 
     switch (style.id) {
       case 'doric_gold':
-        // Warm golden halo & laurels
-        const goldGrad = ctx.createRadialGradient(cx, cy, rx * 0.3, cx, cy, rx);
-        goldGrad.addColorStop(0, 'rgba(232, 184, 75, 0.3)');
+        // Delicate warm golden halo
+        const goldGrad = ctx.createRadialGradient(cx, cy, rx * 0.5, cx, cy, rx);
+        goldGrad.addColorStop(0, 'rgba(232, 184, 75, 0.1)');
         goldGrad.addColorStop(1, 'rgba(232, 184, 75, 0)');
         ctx.fillStyle = goldGrad;
         ctx.beginPath();
         ctx.arc(cx, cy, rx, 0, Math.PI * 2);
         ctx.fill();
-
-        // Laurel wreath suggestion (simple arcs)
-        ctx.strokeStyle = style.color;
-        ctx.lineWidth = 1.5;
-        for (let i = 0; i < 8; i++) {
-          const angle = (Math.PI * 2 / 8) * i;
-          const lx = cx + Math.cos(angle) * rx * 0.7;
-          const ly = cy + Math.sin(angle) * ry * 0.7;
-          ctx.beginPath();
-          ctx.arc(lx, ly, rx * 0.15, 0, Math.PI);
-          ctx.stroke();
-        }
         break;
 
       case 'aegean_azure':
-        // Shimmering turquoise waves & mosaic border
-        const azureGrad = ctx.createLinearGradient(cx - rx, cy, cx + rx, cy);
-        azureGrad.addColorStop(0, 'rgba(56, 182, 255, 0.2)');
-        azureGrad.addColorStop(0.5, 'rgba(56, 182, 255, 0.4)');
-        azureGrad.addColorStop(1, 'rgba(56, 182, 255, 0.2)');
+        // Subtle turquoise shimmer
+        const azureGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 0.8);
+        azureGrad.addColorStop(0, 'rgba(56, 182, 255, 0.08)');
+        azureGrad.addColorStop(1, 'rgba(56, 182, 255, 0)');
         ctx.fillStyle = azureGrad;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, rx * 0.8, ry * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
-
-        // Mosaic border dots
-        ctx.fillStyle = style.accent;
-        for (let i = 0; i < 16; i++) {
-          const angle = (Math.PI * 2 / 16) * i;
-          const dx = cx + Math.cos(angle) * rx * 0.9;
-          const dy = cy + Math.sin(angle) * ry * 0.9;
-          ctx.beginPath();
-          ctx.arc(dx, dy, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
         break;
 
       case 'marble_ivory':
-        // Luminous ivory glow & acanthus sparkle
-        const ivoryGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx);
-        ivoryGrad.addColorStop(0, 'rgba(242, 231, 213, 0.5)');
-        ivoryGrad.addColorStop(0.7, 'rgba(242, 231, 213, 0.2)');
+        // Luminous ivory glow
+        const ivoryGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 0.9);
+        ivoryGrad.addColorStop(0, 'rgba(242, 231, 213, 0.15)');
         ivoryGrad.addColorStop(1, 'rgba(242, 231, 213, 0)');
         ctx.fillStyle = ivoryGrad;
         ctx.beginPath();
-        ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+        ctx.arc(cx, cy, rx * 0.9, 0, Math.PI * 2);
         ctx.fill();
-
-        // Acanthus sparkle (small star shapes)
-        ctx.strokeStyle = style.accent;
-        ctx.lineWidth = 1;
-        for (let i = 0; i < 6; i++) {
-          const angle = (Math.PI * 2 / 6) * i + animTime * 0.001;
-          const sx = cx + Math.cos(angle) * rx * 0.6;
-          const sy = cy + Math.sin(angle) * ry * 0.6;
-          ctx.beginPath();
-          ctx.moveTo(sx - 3, sy);
-          ctx.lineTo(sx + 3, sy);
-          ctx.moveTo(sx, sy - 3);
-          ctx.lineTo(sx, sy + 3);
-          ctx.stroke();
-        }
         break;
     }
 
@@ -236,54 +196,53 @@ export function createSanctuaryRenderer(canvas) {
 
     switch (landmarkId) {
       case 'fountain':
-        // Poseidon fountain water arcs
-        ctx.strokeStyle = 'rgba(56, 182, 255, 0.6)';
-        ctx.lineWidth = 2;
+        // Subtle water shimmer
         const t = animTime * 0.002;
-        for (let i = 0; i < 3; i++) {
-          const phase = t + i * 0.7;
-          const arcHeight = ry * 0.4 * Math.abs(Math.sin(phase));
+        ctx.fillStyle = 'rgba(56, 182, 255, 0.3)';
+        for (let i = 0; i < 4; i++) {
+          const phase = t + i * 0.8;
+          const px = cx + Math.cos(phase) * rx * 0.4;
+          const py = cy + Math.sin(phase * 1.2) * ry * 0.3;
           ctx.beginPath();
-          ctx.moveTo(cx - rx * 0.3, cy);
-          ctx.quadraticCurveTo(cx, cy - arcHeight, cx + rx * 0.3, cy);
-          ctx.stroke();
-        }
-        break;
-
-      case 'gate':
-        // Burning braziers at Gate
-        ctx.fillStyle = 'rgba(255, 140, 66, 0.7)';
-        const flicker = Math.sin(animTime * 0.005) * 0.3 + 0.7;
-        for (let i = 0; i < 2; i++) {
-          const bx = cx + (i === 0 ? -rx * 0.6 : rx * 0.6);
-          const by = cy - ry * 0.3;
-          ctx.beginPath();
-          ctx.arc(bx, by, rx * 0.15 * flicker, 0, Math.PI * 2);
+          ctx.arc(px, py, 2, 0, Math.PI * 2);
           ctx.fill();
         }
         break;
 
-      case 'oracle':
-        // Glowing Oracle mist
-        const mistGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 0.8);
-        mistGrad.addColorStop(0, 'rgba(255, 215, 173, 0.4)');
-        mistGrad.addColorStop(1, 'rgba(255, 215, 173, 0)');
-        ctx.fillStyle = mistGrad;
-        const pulse = Math.sin(animTime * 0.0015) * 0.2 + 0.8;
+      case 'gate':
+        // Subtle warm glow
+        const flicker = Math.sin(animTime * 0.003) * 0.1 + 0.9;
+        const gateGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 0.6);
+        gateGrad.addColorStop(0, `rgba(255, 200, 100, ${0.15 * flicker})`);
+        gateGrad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+        ctx.fillStyle = gateGrad;
         ctx.beginPath();
-        ctx.arc(cx, cy, rx * 0.8 * pulse, 0, Math.PI * 2);
+        ctx.arc(cx, cy, rx * 0.6, 0, Math.PI * 2);
         ctx.fill();
         break;
 
+      case 'oracle':
+        // Delicate mist particles
+        ctx.fillStyle = 'rgba(255, 215, 173, 0.2)';
+        for (let i = 0; i < 6; i++) {
+          const phase = animTime * 0.001 + i * 1.1;
+          const mx = cx + Math.cos(phase) * rx * 0.5;
+          const my = cy + Math.sin(phase * 0.8) * ry * 0.4;
+          ctx.beginPath();
+          ctx.arc(mx, my, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+
       case 'olive_grove':
-        // Drifting golden olive petals
-        ctx.fillStyle = 'rgba(67, 199, 120, 0.5)';
+        // Drifting golden olive petals (subtle)
+        ctx.fillStyle = 'rgba(67, 199, 120, 0.3)';
         for (let i = 0; i < 5; i++) {
           const phase = animTime * 0.001 + i * 1.3;
           const px = cx + Math.cos(phase) * rx * 0.5;
           const py = cy + Math.sin(phase * 0.7) * ry * 0.4;
           ctx.beginPath();
-          ctx.ellipse(px, py, 3, 6, phase, 0, Math.PI * 2);
+          ctx.ellipse(px, py, 2, 4, phase, 0, Math.PI * 2);
           ctx.fill();
         }
         break;
@@ -413,16 +372,8 @@ export function createSanctuaryRenderer(canvas) {
   }
 
   function drawTempleStage0_RuinedPlinth(cx, cy, rx, ry) {
-    // Ruined plinth with pulsing golden 🏛️ badge
-    ctx.fillStyle = 'rgba(139, 115, 85, 0.6)';
-    ctx.beginPath();
-    ctx.moveTo(cx - rx * 0.4, cy + ry * 0.2);
-    ctx.lineTo(cx - rx * 0.3, cy - ry * 0.1);
-    ctx.lineTo(cx + rx * 0.3, cy - ry * 0.1);
-    ctx.lineTo(cx + rx * 0.4, cy + ry * 0.2);
-    ctx.closePath();
-    ctx.fill();
-
+    // Pure sanctuary-ruins.jpg + single subtle pulsing golden star dot if temple is next buildable.
+    
     // Pulsing golden beacon
     const pulse = Math.sin(animTime * 0.003) * 0.3 + 1.0;
     const glowRadius = rx * 0.4 * pulse;
@@ -444,34 +395,33 @@ export function createSanctuaryRenderer(canvas) {
   }
 
   function drawTempleStage1_Foundation(cx, cy, rx, ry) {
-    // Partial clip reveal of marble steps/foundation + crisp drawn white marble stylobate platform & chisel sparkles
+    // Cleanly clipped reveal of ONLY the bottom 38% of the temple ellipse from sanctuary-restored.jpg (revealing the real painted marble steps & base!) + 4 tiny warm golden sparkles.
     
-    // Draw partial restored image with low alpha (0.38 as per spec)
     if (restoredLoaded && restoredImage) {
       ctx.save();
-      ctx.globalAlpha = 0.38;
+      
+      // Clip to the exact elliptical region
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      
+      // Reveal only the bottom 38% (top edge starts at 62% down)
+      const revealTop = cy + ry * (1 - 0.38) * 2; 
+      ctx.beginPath();
+      ctx.rect(cx - rx, revealTop, rx * 2, ry * 2);
+      ctx.clip();
+      
+      ctx.globalAlpha = 1.0;
       ctx.drawImage(restoredImage, 0, 0, width, height);
       ctx.restore();
     }
 
-    // Crisp white marble stylobate platform
-    ctx.fillStyle = 'rgba(245, 245, 245, 0.9)';
-    ctx.fillRect(cx - rx * 0.5, cy + ry * 0.1, rx, ry * 0.15);
-
-    // Foundation steps (3 tiers)
-    for (let i = 0; i < 3; i++) {
-      const stepWidth = rx * (0.8 - i * 0.1);
-      const stepY = cy + ry * (0.25 - i * 0.08);
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.7 + i * 0.1})`;
-      ctx.fillRect(cx - stepWidth / 2, stepY, stepWidth, ry * 0.06);
-    }
-
-    // Chisel sparkles (small bright dots)
-    ctx.fillStyle = '#fffacd';
-    for (let i = 0; i < 8; i++) {
-      const angle = animTime * 0.002 + i * (Math.PI * 2 / 8);
-      const sx = cx + Math.cos(angle) * rx * 0.3;
-      const sy = cy + ry * 0.15 + Math.sin(angle) * ry * 0.1;
+    // 4 tiny warm golden sparkles
+    ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+    for (let i = 0; i < 4; i++) {
+      const angle = animTime * 0.002 + i * (Math.PI * 2 / 4);
+      const sx = cx + Math.cos(angle) * rx * 0.6;
+      const sy = cy + ry * 0.5 + Math.sin(angle) * ry * 0.1;
       ctx.beginPath();
       ctx.arc(sx, sy, 2, 0, Math.PI * 2);
       ctx.fill();
@@ -479,66 +429,33 @@ export function createSanctuaryRenderer(canvas) {
   }
 
   function drawTempleStage2_Columns(cx, cy, rx, ry) {
-    // Rising fluted white Doric marble columns + charming warm timber construction scaffolding & rising marble sparkles
-
-    // Foundation (from stage 1)
-    ctx.fillStyle = 'rgba(245, 245, 245, 0.95)';
-    ctx.fillRect(cx - rx * 0.5, cy + ry * 0.1, rx, ry * 0.15);
-
-    // Fluted Doric columns (6 columns)
-    const colCount = 6;
-    const colWidth = rx * 0.08;
-    const colHeight = ry * 0.5;
-    for (let i = 0; i < colCount; i++) {
-      const colX = cx - rx * 0.4 + i * (rx * 0.8 / (colCount - 1));
-      const colY = cy + ry * 0.1 - colHeight;
-
-      // Column shaft with flutes (vertical lines)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.fillRect(colX - colWidth / 2, colY, colWidth, colHeight);
-
-      // Fluting detail (3 vertical grooves)
-      ctx.strokeStyle = 'rgba(200, 200, 200, 0.5)';
-      ctx.lineWidth = 1;
-      for (let f = 0; f < 3; f++) {
-        const fluteX = colX - colWidth * 0.3 + f * (colWidth * 0.3);
-        ctx.beginPath();
-        ctx.moveTo(fluteX, colY);
-        ctx.lineTo(fluteX, colY + colHeight);
-        ctx.stroke();
-      }
-
-      // Simple Doric capital
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.fillRect(colX - colWidth * 0.7, colY - ry * 0.03, colWidth * 1.4, ry * 0.03);
-    }
-
-    // Warm timber scaffolding (wooden beams)
-    ctx.strokeStyle = 'rgba(139, 90, 43, 0.7)';
-    ctx.lineWidth = 3;
-    // Vertical poles
-    for (let i = 0; i < 3; i++) {
-      const poleX = cx - rx * 0.35 + i * (rx * 0.7 / 2);
+    // Cleanly clipped reveal of the bottom 68% of the temple ellipse from sanctuary-restored.jpg (revealing the real painted marble columns!) + subtle warm shimmer.
+    
+    if (restoredLoaded && restoredImage) {
+      ctx.save();
+      
+      // Clip to the exact elliptical region
       ctx.beginPath();
-      ctx.moveTo(poleX, cy + ry * 0.1);
-      ctx.lineTo(poleX, cy - ry * 0.4);
-      ctx.stroke();
-    }
-    // Horizontal crossbeams
-    for (let i = 0; i < 2; i++) {
-      const beamY = cy - ry * (0.1 + i * 0.2);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      
+      // Reveal only the bottom 68% (top edge starts at 32% down)
+      const revealTop = cy + ry * (1 - 0.68) * 2;
       ctx.beginPath();
-      ctx.moveTo(cx - rx * 0.35, beamY);
-      ctx.lineTo(cx + rx * 0.35, beamY);
-      ctx.stroke();
+      ctx.rect(cx - rx, revealTop, rx * 2, ry * 2);
+      ctx.clip();
+      
+      ctx.globalAlpha = 1.0;
+      ctx.drawImage(restoredImage, 0, 0, width, height);
+      ctx.restore();
     }
 
-    // Rising marble sparkles (golden dust motes)
+    // Subtle warm shimmer (golden dust motes)
     ctx.fillStyle = 'rgba(255, 215, 0, 0.6)';
-    for (let i = 0; i < 12; i++) {
-      const phase = animTime * 0.001 + i * 0.5;
-      const mx = cx + Math.cos(phase) * rx * 0.4;
-      const my = cy - ry * 0.2 + Math.sin(phase * 0.7) * ry * 0.3 - (animTime % 2000) / 2000 * ry * 0.5;
+    for (let i = 0; i < 8; i++) {
+      const phase = animTime * 0.001 + i * 0.7;
+      const mx = cx + Math.cos(phase) * rx * 0.5;
+      const my = cy - ry * 0.2 + Math.sin(phase * 0.7) * ry * 0.3 - (animTime % 2000) / 2000 * ry * 0.4;
       ctx.beginPath();
       ctx.arc(mx, my, 1.5, 0, Math.PI * 2);
       ctx.fill();
@@ -546,37 +463,21 @@ export function createSanctuaryRenderer(canvas) {
   }
 
   function drawTempleStage3_Roof(cx, cy, rx, ry) {
-    // 0.85 alpha restored Parthenon reveal + shimmering golden triangular pediment glint
-
-    // Restored image at 0.85 alpha
+    // Cleanly clipped reveal of 100% of the temple ellipse at 0.90 alpha from sanctuary-restored.jpg.
+    
     if (restoredLoaded && restoredImage) {
       ctx.save();
-      ctx.globalAlpha = 0.85;
+      
+      // Clip to the exact elliptical region
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      
+      ctx.globalAlpha = 0.90;
       ctx.drawImage(restoredImage, 0, 0, width, height);
       ctx.restore();
     }
-
-    // Columns (simplified from stage 2)
-    const colCount = 6;
-    const colWidth = rx * 0.08;
-    const colHeight = ry * 0.5;
-    for (let i = 0; i < colCount; i++) {
-      const colX = cx - rx * 0.4 + i * (rx * 0.8 / (colCount - 1));
-      const colY = cy + ry * 0.1 - colHeight;
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.fillRect(colX - colWidth / 2, colY, colWidth, colHeight);
-    }
-
-    // Golden triangular pediment (roof)
-    ctx.fillStyle = 'rgba(232, 184, 75, 0.8)';
-    ctx.beginPath();
-    ctx.moveTo(cx - rx * 0.45, cy - ry * 0.4);
-    ctx.lineTo(cx, cy - ry * 0.6);
-    ctx.lineTo(cx + rx * 0.45, cy - ry * 0.4);
-    ctx.closePath();
-    ctx.fill();
-
+    
     // Shimmering golden glint on pediment
     const glintPhase = animTime * 0.003;
     const glintX = cx + Math.cos(glintPhase) * rx * 0.2;
@@ -588,50 +489,48 @@ export function createSanctuaryRenderer(canvas) {
   }
 
   function drawTempleStage4_Complete(cx, cy, rx, ry, styleId) {
-    // Full 1.0 restored Parthenon Temple reveal + warm diagonal golden sunbeams, flickering temple braziers, and chosen architectural style aura!
+    // Full 1.0 crisp reveal of the painted Parthenon Temple from sanctuary-restored.jpg with ONLY a super-delicate warm golden aura rim (alpha <= 0.14) tinted by the chosen style!
 
-    // Full restored image at 1.0 alpha
     if (restoredLoaded && restoredImage) {
       ctx.save();
+      
+      // Clip to the exact elliptical region
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      
       ctx.globalAlpha = 1.0;
       ctx.drawImage(restoredImage, 0, 0, width, height);
       ctx.restore();
     }
 
-    // Warm diagonal golden sunbeams
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 215, 0, 0.3)';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < 5; i++) {
-      const angle = -Math.PI / 4 + i * (Math.PI / 8);
-      const startX = cx + Math.cos(angle) * rx * 0.3;
-      const startY = cy - ry * 0.6;
-      const endX = startX + Math.cos(angle) * rx * 0.5;
-      const endY = startY + Math.sin(angle) * rx * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(endX, endY);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Flickering temple braziers (2 on sides)
-    const flicker = Math.sin(animTime * 0.005) * 0.3 + 0.7;
-    ctx.fillStyle = 'rgba(255, 140, 66, 0.8)';
-    for (let i = 0; i < 2; i++) {
-      const bx = cx + (i === 0 ? -rx * 0.5 : rx * 0.5);
-      const by = cy + ry * 0.1;
-      ctx.beginPath();
-      ctx.arc(bx, by, rx * 0.08 * flicker, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Architectural style aura
+    // Super-delicate warm golden aura rim tinted by chosen style
     const style = getStyle(styleId);
     if (style) {
-      drawStyleFlair(cx, cy, rx, ry, style);
+      let glowColor = 'rgba(232, 184, 75, 0.14)'; // default doric_gold
+      if (style.id === 'aegean_azure') {
+        glowColor = 'rgba(56, 182, 255, 0.14)';
+      } else if (style.id === 'marble_ivory') {
+        glowColor = 'rgba(242, 231, 213, 0.14)';
+      }
+
+      ctx.save();
+      
+      // Draw soft outer glow rim
+      const glowGrad = ctx.createRadialGradient(cx, cy, rx * 0.8, cx, cy, rx);
+      glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      glowGrad.addColorStop(1, glowColor);
+      
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx * 1.1, ry * 1.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      
+      ctx.restore();
     }
   }
+
+
 
   function drawBursts() {
     if (!ctx) return;

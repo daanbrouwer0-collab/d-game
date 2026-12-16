@@ -282,6 +282,7 @@ export function OlymposScapesUI({ root }) {
 
     switchView('puzzle');
     boardRenderer.resize();
+    boardRenderer.playSteps([]); // Clear any running animations cleanly
     startBoardLoop();
   }
 
@@ -324,7 +325,11 @@ export function OlymposScapesUI({ root }) {
       } else if (goal.kind === 'vines') {
         iconHtml = '🌿';
       } else if (goal.kind === 'marble_floor') {
-        iconHtml = '🏛️';
+        // Golden marble tile SVG swatch for cohesive goal pills
+        iconHtml = `<svg class="os-goal-icon-img" viewBox="0 0 24 24" width="22" height="22">
+          <rect x="3" y="3" width="18" height="18" rx="2" fill="#ffe49c" stroke="#cfa036" stroke-width="2"/>
+          <path d="M7 7 L17 7 M7 12 L17 12 M7 17 L17 17" stroke="#b8860b" stroke-width="1.5" opacity="0.6"/>
+        </svg>`;
       } else if (goal.kind === 'relic') {
         iconHtml = `<img class="os-goal-icon-img" src="./assets/obs-relic.png" alt="relic" />`;
       }
