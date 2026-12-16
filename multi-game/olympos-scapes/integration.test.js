@@ -20,8 +20,13 @@ import {
   setLandmarkStyle,
   claimDailyBlessing,
   getAvailableTasks,
-  canCompleteTask
+  canCompleteTask,
+  canBuildTempleStage,
+  buildNextTempleStage,
+  setTempleStyle
 } from './sanctuary.js';
+
+import { TEMPLE_STAGES } from './mythology.js';
 
 import {
   createBoard,
@@ -55,15 +60,26 @@ describe('Olympos Scapes Integration', () => {
     assert.ok(game.tags.includes('solo'));
   });
 
-  it('should have all 6 asset files on disk', () => {
+  it('should have all 15 asset files on disk', () => {
     const assetsDir = path.join(__dirname, 'assets');
     const expectedAssets = [
+      // 6 existing JPEGs
       'cover.jpg',
       'sanctuary-ruins.jpg',
       'sanctuary-restored.jpg',
       'mentor-daedalus.jpg',
       'mentor-athena.jpg',
-      'board-bg.jpg'
+      'board-bg.jpg',
+      // 9 new transparent PNG sprites
+      'tile-coin.png',
+      'tile-statue.png',
+      'tile-laurel.png',
+      'tile-vase.png',
+      'tile-lyre.png',
+      'tile-helmet.png',
+      'obs-crate.png',
+      'obs-relic.png',
+      'pu-sun.png'
     ];
 
     for (const asset of expectedAssets) {
@@ -72,6 +88,88 @@ describe('Olympos Scapes Integration', () => {
       const stats = fs.statSync(assetPath);
       assert.ok(stats.size > 0, `Asset ${asset} should not be empty`);
     }
+  });
+
+  it('should build all 4 temple stages end-to-end with style selection', () => {
+    // Start fresh
+    let progress = createInitialProgress();
+    assert.equal(progress.templeStage || 0, 0);
+    assert.equal(progress.templeStyle, 'doric_gold');
+
+    // Give enough stars to build all stages (1 + 1 + 2 + 2 = 6)
+    progress.stars = 10;
+    progress.coins = 500;
+
+    // Stage 1: Foundation
+    let check = canBuildTempleStage(progress);
+    assert.ok(check.ok, 'Should be able to build stage 1');
+    assert.equal(check.nextStage.stage, 1);
+    
+    let result = buildNextTempleStage(progress);
+    assert.ok(result.ok, 'Stage 1 should build successfully');
+    assert.equal(result.stageBuilt, 1);
+    progress = result.progress;
+    assert.equal(progress.templeStage, 1);
+    assert.equal(progress.landmarkStage.temple, 1);
+
+    // Stage 2: Columns
+    check = canBuildTempleStage(progress);
+    assert.ok(check.ok, 'Should be able to build stage 2');
+    assert.equal(check.nextStage.stage, 2);
+    
+    result = buildNextTempleStage(progress);
+    assert.ok(result.ok, 'Stage 2 should build successfully');
+    assert.equal(result.stageBuilt, 2);
+    progress = result.progress;
+    assert.equal(progress.templeStage, 2);
+
+    // Stage 3: Roof
+    check = canBuildTempleStage(progress);
+    assert.ok(check.ok, 'Should be able to build stage 3');
+    assert.equal(check.nextStage.stage, 3);
+    
+    result = buildNextTempleStage(progress);
+    assert.ok(result.ok, 'Stage 3 should build successfully');
+    assert.equal(result.stageBuilt, 3);
+    progress = result.progress;
+    assert.equal(progress.templeStage, 3);
+
+    // Stage 4: Zeus statue with style choice
+    check = canBuildTempleStage(progress);
+    assert.ok(check.ok, 'Should be able to build stage 4');
+    assert.equal(check.nextStage.stage, 4);
+    assert.equal(check.nextStage.grantsChoice, true);
+    
+    result = buildNextTempleStage(progress, 'aegean_azure');
+    assert.ok(result.ok, 'Stage 4 should build successfully');
+    assert.equal(result.stageBuilt, 4);
+    progress = result.progress;
+    assert.equal(progress.templeStage, 4);
+    assert.equal(progress.templeStyle, 'aegean_azure');
+    assert.equal(progress.landmarkStage.temple, 2);
+    assert.equal(progress.landmarkStyles.temple, 'aegean_azure');
+
+    // Verify cannot build stage 5
+    check = canBuildTempleStage(progress);
+    assert.equal(check.ok, false);
+    assert.ok(check.reason.includes('voltooid'));
+
+    // Test restyling after completion
+    const restyleResult = setTempleStyle(progress, 'marble_ivory');
+    assert.ok(restyleResult.ok, 'Should be able to restyle completed temple');
+    progress = restyleResult.progress;
+    assert.equal(progress.templeStyle, 'marble_ivory');
+    assert.equal(progress.landmarkStyles.temple, 'marble_ivory');
+
+    // Save and reload from mock storage
+    const mockStorage = createMockStorage();
+    saveProgress(progress, mockStorage);
+    
+    const loadedProgress = loadProgress(mockStorage);
+    assert.ok(loadedProgress, 'Should load progress from storage');
+    assert.equal(loadedProgress.templeStage, 4);
+    assert.equal(loadedProgress.templeStyle, 'marble_ivory');
+    assert.equal(loadedProgress.landmarkStyles.temple, 'marble_ivory');
   });
 
   it('should complete full player journey', () => {

@@ -7,10 +7,12 @@ import {
   CHAPTERS,
   STYLES,
   BOOSTERS,
+  TEMPLE_STAGES,
   getTask,
   getChapter,
   getStyle,
-  getBooster
+  getBooster,
+  getTempleStage
 } from './mythology.js';
 
 export const STORAGE_KEY = 'olympos_scapes_v1';
@@ -36,7 +38,9 @@ export function createInitialProgress() {
     claimedChapters: [],
     boosters: { hammer: 2, whirlwind: 2, bolt_start: 1 },
     totalMatches: 0,
-    lastDailyClaim: null
+    lastDailyClaim: null,
+    templeStage: 0,
+    templeStyle: 'doric_gold'
   };
 }
 
@@ -48,7 +52,13 @@ export function loadProgress(storage) {
   try {
     const raw = storage.getItem(STORAGE_KEY);
     if (raw == null) return null;
-    return JSON.parse(raw);
+    const progress = JSON.parse(raw);
+    
+    // Safe normalization for older saves
+    if (progress.templeStage === undefined) progress.templeStage = 0;
+    if (progress.templeStyle === undefined) progress.templeStyle = 'doric_gold';
+    
+    return progress;
   } catch {
     return null;
   }
@@ -319,6 +329,97 @@ export function claimDailyBlessing(progress, nowMs = Date.now()) {
         hammer: (progress.boosters.hammer || 0) + 1
       },
       lastDailyClaim: nowMs
+    }
+  };
+}
+
+export function canBuildTempleStage(progress) {
+  const nextStageNum = (progress.templeStage || 0) + 1;
+  if (nextStageNum > 4) {
+    return { ok: false, reason: 'Tempel is al volledig voltooid.', nextStage: null };
+  }
+
+  const nextStage = getTempleStage(nextStageNum);
+  if (!nextStage) {
+    return { ok: false, reason: 'Onbekende tempelstage.', nextStage: null };
+  }
+
+  if (progress.stars < nextStage.costStars) {
+    return { ok: false, reason: 'Niet genoeg sterren.', nextStage };
+  }
+
+  return { ok: true, nextStage };
+}
+
+export function buildNextTempleStage(progress, styleId = null) {
+  const check = canBuildTempleStage(progress);
+  if (!check.ok) {
+    return { ok: false, reason: check.reason, progress };
+  }
+
+  const nextStage = check.nextStage;
+  
+  let chosenStyle = progress.templeStyle || 'doric_gold';
+  if (nextStage.grantsChoice) {
+    if (styleId != null) {
+      const style = getStyle(styleId);
+      if (!style) {
+        return { ok: false, reason: 'Ongeldige bouwstijl.', progress };
+      }
+      chosenStyle = styleId;
+    } else {
+      chosenStyle = 'doric_gold'; // default fallback
+    }
+  }
+
+  const newTempleStage = (progress.templeStage || 0) + 1;
+  
+  const updatedLandmarkStage = { ...progress.landmarkStage };
+  if (newTempleStage === 4) {
+    updatedLandmarkStage.temple = 2;
+  } else {
+    updatedLandmarkStage.temple = Math.max(updatedLandmarkStage.temple || 0, 1);
+  }
+
+  const updatedLandmarkStyles = { ...progress.landmarkStyles };
+  if (newTempleStage === 4) {
+    updatedLandmarkStyles.temple = chosenStyle;
+  }
+
+  return {
+    ok: true,
+    stageBuilt: newTempleStage,
+    progress: {
+      ...progress,
+      stars: progress.stars - nextStage.costStars,
+      coins: progress.coins + nextStage.rewardCoins,
+      templeStage: newTempleStage,
+      templeStyle: chosenStyle,
+      landmarkStage: updatedLandmarkStage,
+      landmarkStyles: updatedLandmarkStyles
+    }
+  };
+}
+
+export function setTempleStyle(progress, styleId) {
+  if ((progress.templeStage || 0) < 4) {
+    return { ok: false, reason: 'Tempel is nog niet volledig.', progress };
+  }
+
+  const style = getStyle(styleId);
+  if (!style) {
+    return { ok: false, reason: 'Ongeldige bouwstijl.', progress };
+  }
+
+  return {
+    ok: true,
+    progress: {
+      ...progress,
+      templeStyle: styleId,
+      landmarkStyles: {
+        ...progress.landmarkStyles,
+        temple: styleId
+      }
     }
   };
 }

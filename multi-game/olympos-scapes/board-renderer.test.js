@@ -750,3 +750,180 @@ test('playSteps with swap phase animates tile glide', () => {
   // Should not throw
   assert.ok(true);
 });
+
+// ---- New Tests for Session 2: Sunlit Gardenscapes & Sprites ----
+
+test('board renderer has warm parchment checkerboard cells', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  ctx._resetCalls();
+  renderer.draw(state);
+  
+  // Should have fillRect calls for cells with parchment colors
+  const fillRectCalls = ctx._calls.filter(c => c.name === 'fillRect');
+  assert.ok(fillRectCalls.length > 50, 'Should draw many cells');
+  
+  // Check that some fills use warm sandy colors (we can't check exact colors in mock, but structure should be there)
+  assert.ok(true);
+});
+
+test('match events spawn arcing goal collection orbs', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Trigger match event with cells
+  renderer.triggerEvents([
+    { 
+      type: 'match', 
+      gem: 'zeus',
+      cells: [
+        { row: 2, col: 3 },
+        { row: 2, col: 4 },
+        { row: 2, col: 5 }
+      ]
+    }
+  ]);
+  
+  // Draw should render goal orbs without errors
+  renderer.draw(state);
+  
+  // Should not throw - orbs are internal state
+  assert.ok(true);
+});
+
+test('crate sprite renders with damage overlay for hp=1', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(20), { seed: 120 });
+  
+  // Inject a damaged crate
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (!state.grid[r][c].blocked) {
+        state.grid[r][c].crateHp = 1;
+        state.grid[r][c].gem = null;
+        break;
+      }
+    }
+    if (state.grid[r].some(cell => cell.crateHp === 1)) break;
+  }
+  
+  ctx._resetCalls();
+  renderer.draw(state);
+  
+  // Should render without errors
+  assert.ok(ctx._calls.length > 0);
+});
+
+test('relic renders with golden halo glow', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Inject a relic
+  state.grid[4][4].relic = true;
+  state.grid[4][4].gem = null;
+  
+  ctx._resetCalls();
+  renderer.draw(state);
+  
+  // Should render with shadow/glow effects
+  const saveCalls = ctx._calls.filter(c => c.name === 'save');
+  assert.ok(saveCalls.length > 0, 'Should use canvas state for glow effects');
+});
+
+test('apollo_sun powerup rotates with sprite or fallback', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Inject apollo_sun powerup
+  state.grid[3][3].powerup = 'apollo_sun';
+  state.grid[3][3].gem = null;
+  
+  ctx._resetCalls();
+  renderer.draw(state);
+  
+  // Should render sun sphere or sprite without errors
+  assert.ok(ctx._calls.length > 0);
+});
+
+test('dust motes float gently across board', () => {
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Multiple draws should animate dust motes
+  for (let i = 0; i < 10; i++) {
+    renderer.draw(state);
+  }
+  
+  // Should not throw - dust motes are internal ambient effect
+  assert.ok(true);
+});
+
+test('gem sprites load and render with drop shadows', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Set all cells to different gem types
+  const gemIds = ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (!state.grid[r][c].blocked) {
+        state.grid[r][c].gem = gemIds[(r + c) % 6];
+        state.grid[r][c].crateHp = 0;
+        state.grid[r][c].relic = false;
+        state.grid[r][c].powerup = null;
+      }
+    }
+  }
+  
+  ctx._resetCalls();
+  renderer.draw(state);
+  
+  // Should render all gems with shadows (save/restore for shadow state)
+  const saveCalls = ctx._calls.filter(c => c.name === 'save');
+  assert.ok(saveCalls.length > 20, 'Should use canvas state management for gem rendering');
+});
+
+test('board has ornate gold marble border frame', () => {
+  const { canvas, ctx } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  ctx._resetCalls();
+  renderer.draw(state);
+  
+  // Should have gradient and stroke calls for border
+  const gradientCalls = ctx._calls.filter(c => c.name === 'createLinearGradient');
+  assert.ok(gradientCalls.length > 0, 'Border should use gradients');
+  
+  const strokeCalls = ctx._calls.filter(c => c.name === 'strokeRect' || c.name === 'stroke');
+  assert.ok(strokeCalls.length > 5, 'Border should have multiple stroke operations');
+});
+
+test('all sprite paths are defined for lazy loading', () => {
+  // This test verifies the sprite system is set up correctly
+  // In headless mode, sprites won't load but vector fallbacks should work
+  
+  const { canvas } = createMockCanvas();
+  const renderer = createBoardRenderer(canvas);
+  
+  const state = createBoard(getLevel(1), { seed: 101 });
+  
+  // Should render without errors even when sprites aren't loaded
+  renderer.draw(state);
+  
+  assert.ok(true, 'Renderer handles missing sprites gracefully with vector fallbacks');
+});

@@ -5,7 +5,7 @@ export const LEVELS = [
   // --- Chapter 1: De Vervallen Voorhof (Levels 1-7) ---
   {
     id: 1, chapter: 1, title: 'De Eerste Steen', moves: 25, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
     goals: [{ kind: 'gem', gem: 'zeus', count: 10 }],
     layout: [
       '........',
@@ -21,7 +21,7 @@ export const LEVELS = [
   },
   {
     id: 2, chapter: 1, title: 'Het Oude Plaveisel', moves: 25, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'artemis'],
     goals: [{ kind: 'marble_floor', count: 5 }],
     layout: [
       '........',
@@ -37,7 +37,7 @@ export const LEVELS = [
   },
   {
     id: 3, chapter: 1, title: 'Vergeten Kisten', moves: 25, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
     goals: [{ kind: 'crate', count: 4 }],
     layout: [
       '........',
@@ -53,7 +53,7 @@ export const LEVELS = [
   },
   {
     id: 4, chapter: 1, title: 'De Overwoekerde Boog', moves: 25, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
     goals: [{ kind: 'vines', count: 6 }],
     layout: [
       '........',
@@ -68,8 +68,8 @@ export const LEVELS = [
     tip: 'Verwijder de wilde ranken door er edelstenen te matchen.'
   },
   {
-    id: 5, chapter: 1, title: 'De Smal Pad', moves: 28, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena'],
+    id: 5, chapter: 1, title: 'Het Smalle Pad', moves: 28, rows: 8, cols: 8,
+    gemTypes: ['zeus', 'poseidon', 'athena', 'dionysus', 'artemis'],
     goals: [{ kind: 'gem', gem: 'poseidon', count: 15 }, { kind: 'crate', count: 2 }],
     layout: [
       '...##...',
@@ -183,7 +183,7 @@ export const LEVELS = [
   },
   {
     id: 12, chapter: 2, title: 'Twee Bronnen', moves: 35, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
     goals: [{ kind: 'relic', count: 2 }],
     layout: [
       '..R..R..',
@@ -199,7 +199,7 @@ export const LEVELS = [
   },
   {
     id: 13, chapter: 2, title: 'De Wijze Odysseus', moves: 35, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus'],
     goals: [{ kind: 'gem', gem: 'apollo', count: 30 }, { kind: 'crate', count: 4 }],
     layout: [
       '........',
@@ -215,7 +215,7 @@ export const LEVELS = [
   },
   {
     id: 14, chapter: 2, title: 'Orakel van Delphi', moves: 38, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'artemis'],
     goals: [{ kind: 'relic', count: 1 }, { kind: 'marble_floor', count: 8 }],
     layout: [
       '...R....',
@@ -233,7 +233,7 @@ export const LEVELS = [
   // --- Chapter 3: Het Heiligdom van Zeus (Levels 15-20) ---
   {
     id: 15, chapter: 3, title: 'De Trap naar Olympos', moves: 38, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
     goals: [{ kind: 'crate', count: 6 }, { kind: 'vines', count: 6 }],
     layout: [
       '..VVVV..',
@@ -249,7 +249,7 @@ export const LEVELS = [
   },
   {
     id: 16, chapter: 3, title: 'De Bliksemstorm', moves: 40, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
     goals: [{ kind: 'gem', gem: 'zeus', count: 50 }],
     layout: [
       '........',
@@ -265,7 +265,7 @@ export const LEVELS = [
   },
   {
     id: 17, chapter: 3, title: 'Het Amfitheater', moves: 40, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
     goals: [{ kind: 'marble_floor', count: 12 }, { kind: 'crate', count: 4 }],
     layout: [
       '........',
@@ -281,7 +281,7 @@ export const LEVELS = [
   },
   {
     id: 18, chapter: 3, title: 'De Oase', moves: 42, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
     goals: [{ kind: 'gem', gem: 'athena', count: 40 }, { kind: 'vines', count: 10 }],
     layout: [
       '..VVVV..',
@@ -297,7 +297,7 @@ export const LEVELS = [
   },
   {
     id: 19, chapter: 3, title: 'De Wacht van Athena', moves: 42, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
     goals: [{ kind: 'relic', count: 1 }, { kind: 'crate', count: 4 }],
     layout: [
       '...R....',
@@ -313,7 +313,7 @@ export const LEVELS = [
   },
   {
     id: 20, chapter: 3, title: 'De Kroon van Olympos', moves: 45, rows: 8, cols: 8,
-    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo'],
+    gemTypes: ['zeus', 'poseidon', 'athena', 'apollo', 'dionysus', 'artemis'],
     goals: [{ kind: 'crate', count: 8 }, { kind: 'vines', count: 8 }, { kind: 'marble_floor', count: 12 }],
     layout: [
       '..VVVV..',

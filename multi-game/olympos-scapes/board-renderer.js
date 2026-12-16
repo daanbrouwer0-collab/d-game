@@ -22,12 +22,46 @@ export function createBoardRenderer(canvas) {
   let bgImage = null;
   let bgLoaded = false;
 
+  // ---- Sprite cache (lazy-loaded PNGs) ----
+  const SPRITE_PATHS = {
+    'tile-coin.png': './assets/tile-coin.png',
+    'tile-statue.png': './assets/tile-statue.png',
+    'tile-laurel.png': './assets/tile-laurel.png',
+    'tile-vase.png': './assets/tile-vase.png',
+    'tile-lyre.png': './assets/tile-lyre.png',
+    'tile-helmet.png': './assets/tile-helmet.png',
+    'obs-crate.png': './assets/obs-crate.png',
+    'obs-relic.png': './assets/obs-relic.png',
+    'pu-sun.png': './assets/pu-sun.png'
+  };
+  const sprites = {};
+
+  if (typeof Image !== 'undefined') {
+    for (const [key, path] of Object.entries(SPRITE_PATHS)) {
+      const img = new Image();
+      img.onload = () => { img.loaded = true; };
+      img.onerror = () => { img.loaded = false; };
+      img.src = path;
+      sprites[key] = img;
+    }
+  }
+
+  function getSprite(filename) {
+    const img = sprites[filename];
+    return (img && img.loaded) ? img : null;
+  }
+
   // Animation particles from triggerEvents
   let particles = [];
   let beams = [];
   let comboLabels = [];
   let shockwaves = [];
   let arrowFlies = [];
+  let goalOrbs = []; // Arcing collection trails toward HUD
+  
+  // Sunlit dust motes for warm Mediterranean atmosphere
+  let dustMotes = [];
+  const DUST_MOTE_COUNT = 15;
 
   // Time tracking for animations
   let animTime = 0;
@@ -36,6 +70,7 @@ export function createBoardRenderer(canvas) {
   const COMBO_LIFETIME = 1200;
   const SHOCKWAVE_LIFETIME = 600;
   const ARROW_LIFETIME = 400;
+  const ORB_LIFETIME = 900;
 
   // Step-by-step animation timeline state
   let stepQueue = [];
@@ -50,6 +85,21 @@ export function createBoardRenderer(canvas) {
     bgImage.onload = () => { bgLoaded = true; };
     bgImage.onerror = () => { bgLoaded = false; };
     bgImage.src = './assets/board-bg.jpg';
+  }
+
+  // Initialize sunlit dust motes
+  function initDustMotes() {
+    for (let i = 0; i < DUST_MOTE_COUNT; i++) {
+      dustMotes.push({
+        x: boardX + Math.random() * cellSize * 8,
+        y: boardY + Math.random() * cellSize * 8,
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: -Math.random() * 0.2 - 0.1,
+        size: cellSize * (0.02 + Math.random() * 0.03),
+        alpha: 0.1 + Math.random() * 0.15,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
   }
 
   // ---- Resize ----
@@ -86,28 +136,38 @@ export function createBoardRenderer(canvas) {
 
   function drawBackground() {
     if (!ctx) return;
-    if (bgLoaded && bgImage) {
-      ctx.drawImage(bgImage, boardX, boardY, cellSize * 8, cellSize * 8);
-    } else {
-      // Midnight slate with antique gold meander frame
-      ctx.fillStyle = '#1a1a2e';
-      ctx.fillRect(boardX - 4, boardY - 4, cellSize * 8 + 8, cellSize * 8 + 8);
+    
+    // Sunlit Gardenscapes warm marble border frame
+    const bx = boardX - 8;
+    const by = boardY - 8;
+    const bw = cellSize * 8 + 16;
+    const bh = cellSize * 8 + 16;
 
-      // Gold meander border
-      const bx = boardX - 6;
-      const by = boardY - 6;
-      const bw = cellSize * 8 + 12;
-      const bh = cellSize * 8 + 12;
-      ctx.strokeStyle = '#c9a227';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(bx, by, bw, bh);
+    // Outer antique gold marble gradient
+    const borderGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+    borderGrad.addColorStop(0, '#e8d48b');
+    borderGrad.addColorStop(0.3, '#fffde0');
+    borderGrad.addColorStop(0.7, '#c9a227');
+    borderGrad.addColorStop(1, '#8b6914');
 
-      // Inner meander pattern (simplified Greek key)
-      ctx.strokeStyle = '#e8b84b';
-      ctx.lineWidth = 1.5;
-      const inset = 4;
-      drawMeanderFrame(bx + inset, by + inset, bw - inset * 2, bh - inset * 2);
-    }
+    ctx.fillStyle = borderGrad;
+    ctx.fillRect(bx, by, bw, bh);
+
+    // Inner bevel highlight
+    ctx.strokeStyle = 'rgba(255, 253, 224, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+
+    // Inner dark shadow bevel
+    ctx.strokeStyle = 'rgba(68, 45, 20, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 3, by + 3, bw - 6, bh - 6);
+
+    // Meander frame pattern on border
+    const inset = 6;
+    ctx.strokeStyle = '#b8960f';
+    ctx.lineWidth = 1.5;
+    drawMeanderFrame(bx + inset, by + inset, bw - inset * 2, bh - inset * 2);
   }
 
   function drawMeanderFrame(x, y, w, h) {
@@ -152,12 +212,20 @@ export function createBoardRenderer(canvas) {
     const y = boardY + row * cellSize;
     const inset = cellSize * 0.05;
 
-    // Subtle tile background
-    ctx.fillStyle = 'rgba(30, 30, 50, 0.4)';
+    // Warm sandy-parchment alternating checkerboard cells
+    const isLight = (row + col) % 2 === 0;
+    ctx.fillStyle = isLight ? '#f4e8ce' : '#e8d8b5';
+    ctx.fillRect(x + inset, y + inset, cellSize - inset * 2, cellSize - inset * 2);
+
+    // Subtle inner bevel for sunlit look
+    const bevelGrad = ctx.createLinearGradient(x, y, x + cellSize, y + cellSize);
+    bevelGrad.addColorStop(0, 'rgba(255, 253, 224, 0.4)');
+    bevelGrad.addColorStop(1, 'rgba(68, 45, 20, 0.1)');
+    ctx.fillStyle = bevelGrad;
     ctx.fillRect(x + inset, y + inset, cellSize - inset * 2, cellSize - inset * 2);
 
     // Thin border
-    ctx.strokeStyle = 'rgba(180, 160, 100, 0.15)';
+    ctx.strokeStyle = 'rgba(180, 160, 100, 0.2)';
     ctx.lineWidth = 0.5;
     ctx.strokeRect(x + inset, y + inset, cellSize - inset * 2, cellSize - inset * 2);
   }
@@ -198,6 +266,15 @@ export function createBoardRenderer(canvas) {
     if (!gem) return;
     const r = size * 0.38;
 
+    // Try sprite first
+    const spriteFile = gem.sprite ? gem.sprite.split('/').pop() : null;
+    const sprite = spriteFile ? getSprite(spriteFile) : null;
+
+    if (sprite) {
+      drawSpriteWithShadow(cx, cy, size, sprite);
+      return;
+    }
+
     switch (gemId) {
       case 'zeus':
         drawZeusGem(cx, cy, r, gem);
@@ -221,6 +298,23 @@ export function createBoardRenderer(canvas) {
         // Fallback: colored diamond
         drawFallbackGem(cx, cy, r, gem);
     }
+  }
+
+  function drawSpriteWithShadow(cx, cy, size, sprite) {
+    const r = size * 0.38;
+    ctx.save();
+
+    // Soft warm drop shadow beneath sprite for chunky 3D look
+    ctx.shadowColor = 'rgba(68, 45, 20, 0.28)';
+    ctx.shadowBlur = r * 0.4;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = r * 0.15;
+
+    // Draw sprite centered
+    const drawSize = size * 0.76;
+    ctx.drawImage(sprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
+
+    ctx.restore();
   }
 
   function drawBevel(cx, cy, r) {
@@ -525,12 +619,35 @@ export function createBoardRenderer(canvas) {
       case 'artemis_arrow':
         drawArrow(cx, cy, r, t);
         break;
-      case 'apollo_sun':
-        drawSunSphere(cx, cy, r, t);
+      case 'apollo_sun': {
+        const sprite = getSprite('pu-sun.png');
+        if (sprite) {
+          drawRotatingSunSprite(cx, cy, size, sprite, t);
+        } else {
+          drawSunSphere(cx, cy, r, t);
+        }
         break;
+      }
       default:
         drawFallbackGem(cx, cy, r, { color: '#ffffff', accent: '#cccccc' });
     }
+  }
+
+  function drawRotatingSunSprite(cx, cy, size, sprite, t) {
+    ctx.save();
+    const rot = t * 0.003;
+    const drawSize = size * 0.76;
+
+    // Golden glow halo
+    ctx.shadowColor = 'rgba(255, 215, 0, 0.8)';
+    ctx.shadowBlur = size * 0.3;
+
+    // Rotate and draw
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+
+    ctx.restore();
   }
 
   function drawBoltH(cx, cy, r, t) {
@@ -722,6 +839,36 @@ export function createBoardRenderer(canvas) {
 
   function drawCrate(cx, cy, size, hp) {
     const r = size * 0.38;
+    
+    // Try sprite first
+    const sprite = getSprite('obs-crate.png');
+    if (sprite) {
+      ctx.save();
+      
+      // Soft shadow
+      ctx.shadowColor = 'rgba(68, 45, 20, 0.28)';
+      ctx.shadowBlur = r * 0.3;
+      ctx.shadowOffsetY = r * 0.1;
+
+      const drawSize = size * 0.76;
+      ctx.drawImage(sprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
+
+      // Draw cracks overlay for damaged crate
+      if (hp === 1) {
+        ctx.strokeStyle = 'rgba(40, 30, 20, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.4, cy - r * 0.2);
+        ctx.lineTo(cx, cy + r * 0.1);
+        ctx.lineTo(cx + r * 0.3, cy - r * 0.15);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Vector fallback
     ctx.save();
 
     // Crate body
@@ -828,6 +975,38 @@ export function createBoardRenderer(canvas) {
   function drawRelic(cx, cy, size) {
     const r = size * 0.38;
     const t = animTime;
+
+    // Try sprite first
+    const sprite = getSprite('obs-relic.png');
+    if (sprite) {
+      ctx.save();
+
+      // Warm golden halo glow
+      ctx.shadowColor = 'rgba(255, 215, 0, 0.9)';
+      ctx.shadowBlur = r * 0.6;
+
+      const drawSize = size * 0.76;
+      ctx.drawImage(sprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
+
+      // Sparkle ring around relic
+      const sparkleCount = 8;
+      for (let i = 0; i < sparkleCount; i++) {
+        const angle = (Math.PI * 2 / sparkleCount) * i + t * 0.003;
+        const dist = r * 1.2;
+        const sx = cx + Math.cos(angle) * dist;
+        const sy = cy + Math.sin(angle) * dist;
+        const sparkSize = r * 0.06 * (0.5 + 0.5 * Math.sin(t * 0.01 + i));
+        ctx.beginPath();
+        ctx.arc(sx, sy, sparkSize, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+        ctx.fill();
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Vector fallback
     ctx.save();
 
     // Sparkle halo
@@ -961,6 +1140,52 @@ export function createBoardRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawGoalOrbs(now) {
+    ctx.save();
+    goalOrbs = goalOrbs.filter(o => now - o.born < ORB_LIFETIME);
+    for (const o of goalOrbs) {
+      const age = (now - o.born) / ORB_LIFETIME;
+      const alpha = 1 - age;
+
+      // Arcing path toward top HUD using bezier curve
+      const startX = o.startX;
+      const startY = o.startY;
+      const endX = width / 2;
+      const endY = -20; // Off-screen top
+      const cpX = (startX + endX) / 2 + (Math.random() - 0.5) * 100;
+      const cpY = startY - height * 0.3;
+
+      const t = easeOutQuad(age);
+      const x = (1-t)*(1-t)*startX + 2*(1-t)*t*cpX + t*t*endX;
+      const y = (1-t)*(1-t)*startY + 2*(1-t)*t*cpY + t*t*endY;
+
+      // Golden orb with glow
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = o.color;
+      ctx.shadowBlur = cellSize * 0.3;
+      ctx.beginPath();
+      ctx.arc(x, y, cellSize * 0.15 * (1 - age * 0.3), 0, Math.PI * 2);
+      ctx.fillStyle = o.color;
+      ctx.fill();
+
+      // Stardust trail dots
+      for (let i = 0; i < 3; i++) {
+        const trailT = Math.max(0, t - i * 0.1);
+        const tx = (1-trailT)*(1-trailT)*startX + 2*(1-trailT)*trailT*cpX + trailT*trailT*endX;
+        const ty = (1-trailT)*(1-trailT)*startY + 2*(1-trailT)*trailT*cpY + trailT*trailT*endY;
+        ctx.beginPath();
+        ctx.arc(tx, ty, cellSize * 0.05 * (1 - i * 0.3), 0, Math.PI * 2);
+        ctx.fillStyle = o.color;
+        ctx.globalAlpha = alpha * (0.6 - i * 0.2);
+        ctx.fill();
+      }
+
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   function drawBeams(now) {
     ctx.save();
     beams = beams.filter(b => now - b.born < BEAM_LIFETIME);
@@ -1059,6 +1284,37 @@ export function createBoardRenderer(canvas) {
       ctx.shadowBlur = 6;
       ctx.fillText(c.text, c.x, c.y + yOffset);
       ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawDustMotes(now) {
+    if (dustMotes.length === 0) return;
+    
+    ctx.save();
+    for (const mote of dustMotes) {
+      // Gentle floating motion with sinusoidal drift
+      const t = now * 0.001 + mote.phase;
+      mote.x += mote.vx + Math.sin(t * 0.5) * 0.2;
+      mote.y += mote.vy;
+      
+      // Wrap around board boundaries
+      if (mote.y < boardY - cellSize) {
+        mote.y = boardY + cellSize * 8 + cellSize;
+        mote.x = boardX + Math.random() * cellSize * 8;
+      }
+      if (mote.x < boardX - cellSize) mote.x = boardX + cellSize * 8;
+      if (mote.x > boardX + cellSize * 9) mote.x = boardX;
+
+      // Pulsing alpha for sunlit shimmer
+      const pulseAlpha = mote.alpha * (0.7 + 0.3 * Math.sin(t * 2));
+      
+      ctx.globalAlpha = pulseAlpha;
+      ctx.beginPath();
+      ctx.arc(mote.x, mote.y, mote.size, 0, Math.PI * 2);
+      ctx.fillStyle = '#fffde0';
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -1177,7 +1433,9 @@ export function createBoardRenderer(canvas) {
     drawShockwaves(now);
     drawArrowFlies(now);
     drawParticles(now);
+    drawGoalOrbs(now);
     drawComboLabels(now);
+    drawDustMotes(now);
   }
 
   function drawNormalBoard(state, uiOverlay) {
@@ -1664,7 +1922,7 @@ export function createBoardRenderer(canvas) {
         }
 
         case 'match': {
-          // Burst colored gem particles at each matched cell
+          // Burst colored gem particles at each matched cell AND spawn arcing goal orbs
           if (ev.cells && Array.isArray(ev.cells)) {
             for (const cell of ev.cells) {
               const mx = boardX + cell.col * cellSize + cellSize / 2;
@@ -1682,6 +1940,14 @@ export function createBoardRenderer(canvas) {
                     born: now
                   });
                 }
+
+                // Spawn arcing goal collection orb
+                goalOrbs.push({
+                  startX: mx,
+                  startY: my,
+                  color: gem.color,
+                  born: now
+                });
               }
             }
           }
@@ -1735,6 +2001,7 @@ export function createBoardRenderer(canvas) {
 
   // ---- Initialize ----
   resize();
+  initDustMotes();
 
   return { resize, draw, triggerEvents, hitTest, getCellRect, playSteps, isAnimating, getCellSize };
 }
