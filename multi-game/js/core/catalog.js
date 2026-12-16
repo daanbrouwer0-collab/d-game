@@ -21,6 +21,8 @@
  *   maxPlayers: number,
  *   blurb: string,
  *   tags?: string[],
+ *   beta?: boolean,
+ *   unlockNames?: string[],
  *   embedded?: EmbeddedManifest,
  *   singleDevice?: SingleDeviceConfig,
  * }} GameEntry
@@ -272,19 +274,60 @@ export function roomReadyGames(count) {
 }
 
 /**
+ * Bepaal of een spel zichtbaar is op basis van Beta-toggle en (optioneel) spelersnaam.
+ * - Gewone spellen zijn altijd zichtbaar.
+ * - Beta-spellen (`beta: true`) zijn zichtbaar wanneer `betaEnabled` aan staat of
+ *   wanneer de spelersnaam "beta" bevat.
+ * - Spellen met `unlockNames` zijn zichtbaar wanneer de spelersnaam overeenkomt.
+ * @param {GameEntry} game
+ * @param {{ betaEnabled?: boolean, displayName?: string }} [opts]
+ * @returns {boolean}
+ */
+export function isGameVisible(game, opts = {}) {
+  if (!game) return false;
+  const betaEnabled = Boolean(opts?.betaEnabled);
+  const nameLower = String(opts?.displayName || "").trim().toLowerCase();
+  const hasBetaName = nameLower.includes("beta");
+
+  const hasUnlockNames =
+    Array.isArray(game.unlockNames) && game.unlockNames.length > 0;
+  const matchesUnlockName =
+    hasUnlockNames &&
+    nameLower.length > 0 &&
+    game.unlockNames.some((n) => {
+      const target = String(n || "").trim().toLowerCase();
+      return target.length > 0 && nameLower.includes(target);
+    });
+
+  if (game.beta === true) {
+    return betaEnabled || hasBetaName || matchesUnlockName;
+  }
+  if (hasUnlockNames) {
+    return matchesUnlockName;
+  }
+  return true;
+}
+
+/**
  * Spellen die op single device (lokaal) gespeeld kunnen worden.
+ * @param {{ betaEnabled?: boolean, displayName?: string }} [opts]
  * @returns {GameEntry[]}
  */
-export function singleDeviceGames() {
-  return GAMES.filter((g) => g.singleDevice?.supported !== false);
+export function singleDeviceGames(opts = {}) {
+  return GAMES.filter(
+    (g) => g.singleDevice?.supported !== false && isGameVisible(g, opts),
+  );
 }
 
 /**
  * Spellen die peer-to-peer in een room gestart kunnen worden.
+ * @param {{ betaEnabled?: boolean, displayName?: string }} [opts]
  * @returns {GameEntry[]}
  */
-export function p2pGames() {
-  return GAMES.filter((g) => g.embedded?.roomReady === true);
+export function p2pGames(opts = {}) {
+  return GAMES.filter(
+    (g) => g.embedded?.roomReady === true && isGameVisible(g, opts),
+  );
 }
 
 /**

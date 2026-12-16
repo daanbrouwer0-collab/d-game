@@ -1,6 +1,8 @@
 import { mountShellNav } from "./nav.js";
 import { navigateInShell, ROOM_PATH } from "./site-url.js";
 import { singleDeviceGames, p2pGames, needsPlayerPicker, buildGameLaunch, getGame, resolveGameImageUrl } from "../core/catalog.js";
+import { isBetaEnabled } from "../core/prefs.js";
+import { getDisplayName } from "../core/storage.js";
 
 /**
  * Home screen controller: handles Single device / Peer to peer tabs, game cards, and player picker modal.
@@ -37,7 +39,14 @@ export function initHome() {
     }
 
     // Render game list
-    const games = activeTab === "single" ? singleDeviceGames() : p2pGames();
+    const visibilityOpts = {
+      betaEnabled: isBetaEnabled(),
+      displayName: getDisplayName(),
+    };
+    const games =
+      activeTab === "single"
+        ? singleDeviceGames(visibilityOpts)
+        : p2pGames(visibilityOpts);
     if (!gameList) return;
 
     gameList.innerHTML = "";
@@ -50,7 +59,8 @@ export function initHome() {
       li.dataset.gameId = g.id;
 
       const imgUrl = resolveGameImageUrl(g, "");
-      const primaryTag = g.tags?.[0] || "Game";
+      const primaryTag = g.beta ? "Beta" : g.tags?.[0] || "Game";
+      const tagClass = g.beta ? "game-info-tag is-beta" : "game-info-tag";
 
       let badgeText = "";
 
@@ -74,7 +84,7 @@ export function initHome() {
       li.innerHTML = `
         <div class="game-info-thumb-wrap">
           ${imgUrl ? `<img src="${imgUrl}" alt="${g.title}" class="game-info-thumb" loading="lazy" />` : ""}
-          <span class="game-info-tag">${primaryTag}</span>
+          <span class="${tagClass}">${primaryTag}</span>
           <div class="game-card-overlay">
             <strong>${g.title}</strong>
             <span class="game-info-badge">${badgeText}</span>

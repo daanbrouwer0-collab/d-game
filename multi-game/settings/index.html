@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings — D-Game</title>
+    <link rel="stylesheet" href="../css/site.css" />
+  </head>
+  <body>
+    <div class="app app-home">
+      <header class="header">
+        <h1 class="brand">Settings</h1>
+        <p class="tagline">Instellingen op dit apparaat.</p>
+      </header>
+      <main>
+        <section class="panel">
+          <h2>Beta</h2>
+          <div class="setting-row">
+            <div class="setting-text">
+              <strong>Beta-spellen tonen</strong>
+              <p class="lede">Zet aan om alle beta-spellen te zien in de spellenlijst.</p>
+            </div>
+            <label class="toggle-switch" aria-label="Beta-spellen tonen">
+              <input type="checkbox" id="toggle-beta" role="switch" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <p id="beta-status" class="hint"></p>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

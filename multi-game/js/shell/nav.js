@@ -13,11 +13,12 @@ const TAB_PATHS = {
   lobby: "lobby/index.html",
   me: "me/index.html",
   geheugen: "geheugen/index.html",
+  settings: "settings/index.html",
 };
 
 /**
  * Inject top-right hamburger menu for the D-Game sandbox shell.
- * @param {{ active: 'games'|'lobby'|'me'|'geheugen', base?: string }} opts
+ * @param {{ active: 'games'|'lobby'|'me'|'geheugen'|'settings', base?: string }} opts
  */
 export function mountShellNav({ active, base = "" }) {
   ensureLocalProfile();
@@ -66,6 +67,7 @@ export function mountShellNav({ active, base = "" }) {
       { id: "lobby", label: "Rooms", href: `${root}lobby/` },
       { id: "me", label: "Me", href: `${root}me/` },
       { id: "geheugen", label: "Memory", href: `${root}geheugen/` },
+      { id: "settings", label: "Settings", href: `${root}settings/` },
     ];
 
     const tabsHtml = tabs

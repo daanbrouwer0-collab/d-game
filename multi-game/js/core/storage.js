@@ -329,6 +329,7 @@ export function clearAllSandboxData() {
     localStorage.removeItem(NAME_KEY);
     localStorage.removeItem(CHARACTER_KEY);
     localStorage.removeItem("dgame.preferredTransport");
+    localStorage.removeItem("dgame.betaMode");
   } catch {
     /* ignore */
   }

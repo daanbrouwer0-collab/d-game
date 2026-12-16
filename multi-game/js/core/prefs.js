@@ -3,6 +3,36 @@
  */
 
 const PREFERRED_KEY = "dgame.preferredTransport";
+const BETA_KEY = "dgame.betaMode";
+
+/**
+ * @param {Storage} [storage]
+ * @returns {boolean}
+ */
+export function isBetaEnabled(storage) {
+  try {
+    const store = storage || (typeof globalThis !== "undefined" ? globalThis.localStorage : null);
+    if (!store) return false;
+    return store.getItem(BETA_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {boolean} enabled
+ * @param {Storage} [storage]
+ */
+export function setBetaEnabled(enabled, storage) {
+  try {
+    const store = storage || (typeof globalThis !== "undefined" ? globalThis.localStorage : null);
+    if (!store) return;
+    if (enabled) store.setItem(BETA_KEY, "1");
+    else store.removeItem(BETA_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 /** @typedef {'p2p'} PreferredTransport */
 
