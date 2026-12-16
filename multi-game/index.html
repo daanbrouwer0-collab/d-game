@@ -20,61 +20,30 @@
       </header>
 
       <main>
-        <section class="panel home-multi-card">
-          <a href="lobby/" class="btn btn-primary home-multi-btn">Multi Player</a>
-        </section>
+        <div class="home-mode-tabs" role="tablist">
+          <button type="button" role="tab" id="tab-single" class="home-mode-tab is-active" data-mode="single" aria-selected="true">Single device</button>
+          <button type="button" role="tab" id="tab-p2p" class="home-mode-tab" data-mode="p2p" aria-selected="false">Peer to peer</button>
+        </div>
 
-        <section class="panel">
-          <h2>Single device</h2>
-          <ul id="game-list" class="game-list game-info-list"></ul>
-        </section>
+        <div id="p2p-rooms-bar" class="panel hidden" style="margin-bottom: 1rem; padding: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
+          <span style="color: var(--muted); font-size: 0.9rem;">Al een roomcode?</span>
+          <a href="lobby/" class="btn btn-ghost" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">Rooms openen / Join</a>
+        </div>
+
+        <ul id="game-list" class="game-list game-info-list"></ul>
       </main>
     </div>
 
-    <script type="module">
-      import { GAMES, resolveGameImageUrl } from "./js/core/catalog.js";
-      import { mountShellNav } from "./js/shell/nav.js";
-      import { isRoomPlayable } from "./js/bridge/embedded-contract.js";
+    <!-- Player Picker Modal -->
+    <div id="player-picker-modal" class="player-picker-modal" hidden role="dialog" aria-modal="true">
+      <div class="player-picker-content">
+        <h3 id="picker-title">Spel</h3>
+        <p class="picker-subtitle">Kies aantal spelers</p>
+        <div id="picker-options" class="player-picker-options"></div>
+        <button type="button" id="picker-cancel" class="player-picker-cancel">Annuleren</button>
+      </div>
+    </div>
 
-      mountShellNav({ active: "games", base: "" });
-
-      const list = document.getElementById("game-list");
-      list.innerHTML = GAMES.map((g) => {
-        const isSolo = g.minPlayers === 1 && g.maxPlayers === 1;
-        const roomOk = isRoomPlayable(g.embedded);
-        const roomLine = isSolo
-          ? "Solo game"
-          : roomOk
-            ? "Speelbaar in room"
-            : "Room-modus volgt";
-        const playersText = isSolo
-          ? "1 speler"
-          : `${g.minPlayers}–${g.maxPlayers} spelers`;
-        const actionText = isSolo ? "Speel Solo" : "Hotseat / Solo";
-        const imgUrl = resolveGameImageUrl(g, "");
-        const primaryTag = g.tags?.[0] || "Game";
-
-        return `
-        <li class="game-info-card">
-          <div class="game-info-thumb-wrap">
-            ${imgUrl ? `<img src="${imgUrl}" alt="${g.title}" class="game-info-thumb" loading="lazy" />` : ""}
-            <span class="game-info-tag">${primaryTag}</span>
-          </div>
-          <div class="game-info-content">
-            <div class="game-info-body">
-              <div class="game-info-title-row">
-                <strong>${g.title}</strong>
-                <span class="game-info-badge">${playersText}</span>
-              </div>
-              <p class="game-info-blurb">${g.blurb}</p>
-              <span class="game-meta-line">✓ ${roomLine}</span>
-            </div>
-            <div class="actions game-info-actions">
-              <a href="${g.path}" class="btn btn-ghost">${actionText}</a>
-            </div>
-          </div>
-        </li>`;
-      }).join("");
-    </script>
+    <script type="module" src="./js/shell/home.js"></script>
   </body>
 </html>

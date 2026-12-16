@@ -35,7 +35,10 @@ export function stripEmbeddedChrome() {
   document.getElementById("lobby")?.classList.add("hidden");
   document.getElementById("shell-nav")?.remove();
   document.getElementById("room-strip")?.remove();
-  document.documentElement.classList.remove("has-shell-nav", "has-room-strip");
+  document.getElementById("shell-menu-btn")?.remove();
+  document.getElementById("shell-drawer")?.remove();
+  document.getElementById("shell-backdrop")?.remove();
+  document.documentElement.classList.remove("has-shell-nav", "has-shell-menu", "has-room-strip");
   // Remove — display:none alone still left a late FOUC / tap-blocker for guests.
   document.querySelector(".bottom-nav")?.remove();
   document.getElementById("menu-scrim")?.remove();

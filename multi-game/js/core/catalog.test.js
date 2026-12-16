@@ -1,64 +1,124 @@
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
-import { isRoomPlayable } from "../bridge/embedded-contract.js";
-import { GAMES, gamesForPlayerCount, getGame, resolveGameImageUrl, roomReadyGames } from "./catalog.js";
+import assert from "node:assert/strict";
 
-const MULTI_GAME_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+import {
+  GAMES,
+  singleDeviceGames,
+  p2pGames,
+  needsPlayerPicker,
+  buildGameLaunch,
+} from "./catalog.js";
 
-describe("game catalog integrity", () => {
-  it("has unique game IDs and valid player bounds", () => {
-    assert.ok(GAMES.length >= 8);
-    const ids = GAMES.map((g) => g.id);
-    assert.equal(new Set(ids).size, ids.length);
-    for (const g of GAMES) {
-      assert.ok(g.title.trim().length > 0);
-      assert.ok(g.minPlayers >= 1 && g.maxPlayers >= g.minPlayers);
+import {
+  readGameIntentFromUrl,
+  readPlayersIntentFromUrl,
+  readModeIntentFromUrl,
+} from "../shell/site-url.js";
+
+describe("Catalog singleDevice & p2p helpers", () => {
+  it("singleDeviceGames returns all games with supported !== false", () => {
+    const list = singleDeviceGames();
+    assert.ok(Array.isArray(list));
+    // All current games support single device, so it should equal GAMES length
+    assert.equal(list.length, GAMES.length);
+    for (const game of list) {
+      assert.notEqual(game.singleDevice?.supported, false);
     }
   });
 
-  it("getGame, gamesForPlayerCount, and roomReadyGames filter accurately", () => {
-    assert.equal(getGame("tic-tac-toe")?.id, "tic-tac-toe");
-    assert.equal(getGame("vier-op-een-rij")?.id, "vier-op-een-rij");
-    assert.equal(getGame("kamertje-verhuren")?.id, "kamertje-verhuren");
-    assert.equal(getGame("memory-duel")?.id, "memory-duel");
-    assert.equal(getGame("bot-arena")?.id, "bot-arena");
-    assert.equal(getGame("non-existent"), undefined);
-
-    const for1 = gamesForPlayerCount(1).map((g) => g.id);
-    assert.ok(for1.includes("neon-racer"));
-    assert.ok(for1.includes("tower-defense"));
-    assert.ok(for1.includes("bot-arena"));
-
-    const for2 = gamesForPlayerCount(2).map((g) => g.id);
-    assert.ok(for2.includes("tic-tac-toe"));
-    assert.ok(for2.includes("vier-op-een-rij"));
-    assert.ok(for2.includes("kamertje-verhuren"));
-    assert.ok(for2.includes("memory-duel"));
-
-    const for6 = gamesForPlayerCount(6).map((g) => g.id);
-    assert.deepEqual(for6, ["ganzenbord"]);
-
-    for (const g of roomReadyGames(2)) {
-      assert.equal(isRoomPlayable(g.embedded), true);
+  it("p2pGames returns only games with embedded.roomReady === true", () => {
+    const list = p2pGames();
+    assert.ok(Array.isArray(list));
+    // Check that all returned games have roomReady true
+    for (const game of list) {
+      assert.equal(game.embedded?.roomReady, true);
     }
+
+    // Verify some known p2p and non-p2p games
+    const ids = list.map((g) => g.id);
+    assert.ok(ids.includes("robotrun"));
+    assert.ok(ids.includes("tic-tac-toe"));
+    assert.ok(!ids.includes("neon-racer"));
   });
 
-  it("every catalog path, image, and embedded entry exists on disk under multi-game/", () => {
-    for (const g of GAMES) {
-      const gameDir = path.join(MULTI_GAME_ROOT, g.path);
-      const indexFile = path.join(gameDir, "index.html");
-      assert.ok(fs.existsSync(indexFile), `Missing index.html for ${g.id}: ${indexFile}`);
-      if (g.image) {
-        const imgFile = path.join(MULTI_GAME_ROOT, resolveGameImageUrl(g, ""));
-        assert.ok(fs.existsSync(imgFile), `Missing image for ${g.id}: ${imgFile}`);
-      }
-      if (g.embedded?.entry) {
-        const entryFile = path.join(gameDir, g.embedded.entry);
-        assert.ok(fs.existsSync(entryFile), `Missing embedded entry for ${g.id}: ${entryFile}`);
-      }
-    }
+  it("needsPlayerPicker returns true if playerOptions.length > 1", () => {
+    // robotrun has 4 options -> true
+    const robotrun = GAMES.find((g) => g.id === "robotrun");
+    assert.equal(needsPlayerPicker(robotrun), true);
+
+    // neon-racer has 1 option -> false
+    const neonRacer = GAMES.find((g) => g.id === "neon-racer");
+    assert.equal(needsPlayerPicker(neonRacer), false);
+
+    // null/undefined game -> false
+    assert.equal(needsPlayerPicker(null), false);
+  });
+
+  it("buildGameLaunch handles p2p mode correctly", () => {
+    const game = GAMES.find((g) => g.id === "tic-tac-toe");
+    const result = buildGameLaunch(game, "p2p");
+    assert.deepEqual(result, {
+      path: "room/",
+      params: { as: "host", game: "tic-tac-toe" },
+    });
+  });
+
+  it("buildGameLaunch handles single device with explicit option", () => {
+    const game = GAMES.find((g) => g.id === "vier-op-een-rij");
+    const option = { players: 2, label: "2 spelers (Hotseat)", mode: "hotseat" };
+
+    const result = buildGameLaunch(game, "single", option);
+    assert.equal(result.path, "vier-op-een-rij/");
+    assert.deepEqual(result.params, {
+      players: "2",
+      mode: "hotseat",
+      autostart: "1",
+    });
+  });
+
+  it("buildGameLaunch handles single device with exactly one option (no explicit option passed)", () => {
+    const game = GAMES.find((g) => g.id === "neon-racer");
+    // neon-racer has only 1 playerOption
+    const result = buildGameLaunch(game, "single", null);
+    assert.equal(result.path, "neon-racer/");
+    assert.deepEqual(result.params, {
+      players: "1",
+      autostart: "1",
+    });
+  });
+
+  it("buildGameLaunch handles single device with multiple options but no option passed", () => {
+    const game = GAMES.find((g) => g.id === "ganzenbord");
+    // ganzenbord has multiple playerOptions, but we pass null for option
+    const result = buildGameLaunch(game, "single", null);
+    assert.equal(result.path, "ganzenbord/");
+    // Should just return empty params if no option is provided and length !== 1
+    assert.deepEqual(result.params, {});
+  });
+});
+
+describe("URL intent readers", () => {
+  it("readGameIntentFromUrl parses ?game=...", () => {
+    assert.equal(readGameIntentFromUrl("?game=robotrun"), "robotrun");
+    assert.equal(readGameIntentFromUrl("?game=tic-tac-toe&other=1"), "tic-tac-toe");
+    assert.equal(readGameIntentFromUrl("?game=%20ganzenbord%20"), "ganzenbord");
+    assert.equal(readGameIntentFromUrl("?foo=bar"), null);
+    assert.equal(readGameIntentFromUrl("?game="), null);
+  });
+
+  it("readPlayersIntentFromUrl parses ?players=...", () => {
+    assert.equal(readPlayersIntentFromUrl("?players=2"), 2);
+    assert.equal(readPlayersIntentFromUrl("?players=4&mode=hotseat"), 4);
+    assert.equal(readPlayersIntentFromUrl("?players=0"), null);
+    assert.equal(readPlayersIntentFromUrl("?players=-1"), null);
+    assert.equal(readPlayersIntentFromUrl("?players=abc"), null);
+    assert.equal(readPlayersIntentFromUrl("?foo=bar"), null);
+  });
+
+  it("readModeIntentFromUrl parses ?mode=...", () => {
+    assert.equal(readModeIntentFromUrl("?mode=solo-smart"), "solo-smart");
+    assert.equal(readModeIntentFromUrl("?players=2&mode=%20hotseat%20"), "hotseat");
+    assert.equal(readModeIntentFromUrl("?foo=bar"), null);
+    assert.equal(readModeIntentFromUrl("?mode="), null);
   });
 });

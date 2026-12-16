@@ -42,8 +42,19 @@ window.RobotRallyApp = {
 
     // Refresh always lands on Home to pick a session — do not auto-resume.
     const players = StorageManager.loadPlayers();
+
+    // Honor ?players=N from Home single-device launch (standalone only).
+    let initialPlayerCount = 2;
     if (!embedded) {
-      this.engine.loadCourse(null, players, CONFIG.GAME_MODES.HOTSEAT, 2);
+      const params = new URLSearchParams(location.search);
+      const wanted = parseInt(params.get('players'), 10);
+      if (Number.isFinite(wanted) && wanted >= 2 && wanted <= 5) {
+        initialPlayerCount = wanted;
+      }
+    }
+
+    if (!embedded) {
+      this.engine.loadCourse(null, players, CONFIG.GAME_MODES.HOTSEAT, initialPlayerCount);
     }
     this.sessionReady = false;
     Toast.hide();

@@ -149,6 +149,43 @@ export function readHostIntentFromUrl(search = getUrlSearch()) {
 }
 
 /**
+ * Read game intent from URL query (?game=<id>).
+ * @param {string} [search]
+ * @returns {string | null}
+ */
+export function readGameIntentFromUrl(search = getUrlSearch()) {
+  const val = getUrlParams(search).get("game");
+  if (!val) return null;
+  const trimmed = val.trim();
+  return trimmed || null;
+}
+
+/**
+ * Read players intent from URL query (?players=<int>).
+ * @param {string} [search]
+ * @returns {number | null}
+ */
+export function readPlayersIntentFromUrl(search = getUrlSearch()) {
+  const val = getUrlParams(search).get("players");
+  if (!val) return null;
+  const parsed = parseInt(val, 10);
+  if (isNaN(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
+/**
+ * Read mode intent from URL query (?mode=<string>).
+ * @param {string} [search]
+ * @returns {string | null}
+ */
+export function readModeIntentFromUrl(search = getUrlSearch()) {
+  const val = getUrlParams(search).get("mode");
+  if (!val) return null;
+  const trimmed = val.trim();
+  return trimmed || null;
+}
+
+/**
  * Navigate inside the Netlify hash shell (parent) or locally.
  * Never follow jsDelivr <base> links — that opens the CDN in the iframe.
  * @param {string} gamePath e.g. "tic-tac-toe/" or "/tic-tac-toe/"

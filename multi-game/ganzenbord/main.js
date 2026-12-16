@@ -5,6 +5,7 @@
 import { createRoom } from "../js/core/room.js";
 import { getDisplayName, setDisplayName } from "../js/core/storage.js";
 import { mountShellNav } from "../js/shell/nav.js";
+import { readPlayersIntentFromUrl } from "../js/shell/site-url.js";
 import { setupStandaloneLocalGame } from "../js/shell/room-only-multiplayer.js";
 import { TURN_SECONDS } from "./game.js";
 import { Room } from "./room.js";
@@ -118,6 +119,17 @@ async function startLocal(name) {
 
   await s.host();
   r.beginAsHost();
+
+  // ?players=N intent from Home — auto-add local players and start directly.
+  const wanted = readPlayersIntentFromUrl();
+  if (wanted != null && wanted >= 2 && wanted <= 6) {
+    for (let i = 1; i < wanted; i++) {
+      room.addLocalPlayer(`Speler ${i + 1}`);
+    }
+    const result = room.tryStart();
+    if (!result.ok) ui.setError(result.reason || "Kan niet starten");
+  }
+
   ui.setConnectionStatus("connected", "Op dit apparaat");
   ui.showLobby();
   syncView();
