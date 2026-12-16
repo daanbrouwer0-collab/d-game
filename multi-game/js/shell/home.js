@@ -123,7 +123,7 @@ export function initHome() {
         </div>
       `;
 
-      // Star rating click handler (does not launch game)
+      // Star rating click handler (does not launch game or jump card position)
       li.querySelectorAll(".game-star-btn").forEach((starBtn) => {
         starBtn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -131,7 +131,10 @@ export function initHome() {
           const current = getGameRating(g.id, g.rating ?? 0);
           const next = chosen === current ? 0 : chosen;
           setGameRating(g.id, next);
-          render();
+          li.querySelectorAll(".game-star-btn").forEach((b) => {
+            const val = Number(b.getAttribute("data-star") || 0);
+            b.classList.toggle("is-filled", val <= next);
+          });
         });
       });
 
