@@ -3,8 +3,8 @@
 
 import {
   GEMS, POWERUPS, OBSTACLES, STYLES, LANDMARKS, CHAPTERS,
-  RENOVATION_TASKS, BOOSTERS, DELPHIC_MAXIMS,
-  getGem, getLandmark, getStyle, getTask, getChapter, getBooster
+  RENOVATION_TASKS, BOOSTERS, DELPHIC_MAXIMS, TEMPLE_STAGES,
+  getGem, getLandmark, getStyle, getTask, getChapter, getBooster, getTempleStage
 } from './mythology.js';
 
 import {
@@ -18,7 +18,8 @@ import {
   STORAGE_KEY, createInitialProgress, loadProgress, saveProgress,
   recordLevelWin, recordLevelLoss, refillLives, getAvailableTasks,
   canCompleteTask, completeTask, setLandmarkStyle, buyBooster,
-  consumeBooster, getSanctuaryCompletionPct, claimDailyBlessing
+  consumeBooster, getSanctuaryCompletionPct, claimDailyBlessing,
+  canBuildTempleStage, buildNextTempleStage, setTempleStyle
 } from './sanctuary.js';
 
 import { createAudio } from './audio.js';
@@ -84,6 +85,7 @@ export function OlymposScapesUI({ root }) {
   let armedBooster = null;
   let activeHint = null;
   let previewStyle = null;
+  let previewTempleStyle = null;
   let hintTimer = null;
   let animFrame = null;
   
@@ -142,6 +144,10 @@ export function OlymposScapesUI({ root }) {
             📋 Taken
             ${getAvailableTasks(progress).length > 0 && progress.stars >= getAvailableTasks(progress)[0].costStars ? '<span class="os-badge">!</span>' : ''}
           </button>
+          <button type="button" class="os-btn os-btn-secondary" data-action="open-temple">
+            🏛️ Tempel (${progress.templeStage || 0}/4)
+            ${canBuildTempleStage(progress).ok ? '<span class="os-badge">!</span>' : ''}
+          </button>
           <button type="button" class="os-btn os-btn-secondary" data-action="open-shop">
             🛍️ Winkel
           </button>
@@ -191,7 +197,7 @@ export function OlymposScapesUI({ root }) {
 
   // ─── Sanctuary Rendering Loop ───────────────────────────────────────────
   function renderSanctuary() {
-    sanctuaryRenderer.draw(progress, { previewStyle });
+    sanctuaryRenderer.draw(progress, { previewStyle, previewTempleStyle });
     animFrame = requestAnimationFrame(renderSanctuary);
   }
   renderSanctuary();
@@ -221,6 +227,12 @@ export function OlymposScapesUI({ root }) {
       const avail = getAvailableTasks(progress);
       const canDoNext = avail.length > 0 && progress.stars >= avail[0].costStars;
       tasksBtn.innerHTML = `📋 Taken${canDoNext ? ' <span class="os-badge">!</span>' : ''}`;
+    }
+
+    const templeBtn = root.querySelector('[data-action="open-temple"]');
+    if (templeBtn) {
+      const canBuild = canBuildTempleStage(progress).ok;
+      templeBtn.innerHTML = `🏛️ Tempel (${progress.templeStage || 0}/4)${canBuild ? ' <span class="os-badge">!</span>' : ''}`;
     }
 
     const playBtn = root.querySelector('[data-action="play-level"]');
@@ -302,15 +314,23 @@ export function OlymposScapesUI({ root }) {
     const goalsBar = root.querySelector('.os-goals-bar');
     goalsBar.innerHTML = boardState.goals.map((goal, i) => {
       const done = boardState.progress[i] >= goal.count;
-      let icon = '🎯';
-      if (goal.kind === 'gem') icon = getGem(goal.gem)?.symbol || '💎';
-      else if (goal.kind === 'crate') icon = '📦';
-      else if (goal.kind === 'vines') icon = '🌿';
-      else if (goal.kind === 'marble_floor') icon = '🏛️';
-      else if (goal.kind === 'relic') icon = '🏺';
+      
+      let iconHtml = '🎯';
+      if (goal.kind === 'gem') {
+        const sprite = getGem(goal.gem)?.sprite;
+        iconHtml = sprite ? `<img class="os-goal-icon-img" src="${sprite}" alt="${goal.gem}" />` : (getGem(goal.gem)?.symbol || '💎');
+      } else if (goal.kind === 'crate') {
+        iconHtml = `<img class="os-goal-icon-img" src="./assets/obs-crate.png" alt="crate" />`;
+      } else if (goal.kind === 'vines') {
+        iconHtml = '🌿';
+      } else if (goal.kind === 'marble_floor') {
+        iconHtml = '🏛️';
+      } else if (goal.kind === 'relic') {
+        iconHtml = `<img class="os-goal-icon-img" src="./assets/obs-relic.png" alt="relic" />`;
+      }
 
       return `<div class="os-goal-pill${done ? ' is-complete' : ''}">
-        <span>${icon}</span>
+        <span>${iconHtml}</span>
         <span>${boardState.progress[i]}/${goal.count}</span>
       </div>`;
     }).join('');
@@ -736,6 +756,157 @@ export function OlymposScapesUI({ root }) {
     }
   }
 
+  // ─── Show Temple Modal ──────────────────────────────────────────────────
+  function showTempleModal() {
+    const currentStage = progress.templeStage || 0;
+    const canBuild = canBuildTempleStage(progress);
+    const nextStageObj = canBuild.nextStage;
+
+    let stepsHtml = `
+      <div class="os-temple-steps">
+        ${[1, 2, 3, 4].map(s => {
+          const isDone = currentStage >= s;
+          const isCurrent = currentStage + 1 === s && canBuild.ok;
+          let icon = '❓';
+          if (s === 1) icon = '🧱';
+          else if (s === 2) icon = '🏛️';
+          else if (s === 3) icon = '📐';
+          else if (s === 4) icon = '⚡';
+
+          return `
+            <div class="os-temple-step ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}">
+              <div class="os-temple-step-icon">${isDone ? '✓' : icon}</div>
+              <div class="os-temple-step-label">${s === 1 ? 'Fundament' : s === 2 ? 'Zuilen' : s === 3 ? 'Dak' : 'Zeus'}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    let mentorHtml = '';
+    let actionHtml = '';
+
+    if (currentStage < 4) {
+      const stageDef = TEMPLE_STAGES[currentStage]; // 0-indexed array for next stage
+      const mentorName = stageDef.mentor === 'daedalus' ? 'Daedalus' : 'Athena';
+      const mentorImg = stageDef.mentor === 'daedalus' ? './assets/mentor-daedalus.jpg' : './assets/mentor-athena.jpg';
+
+      mentorHtml = `
+        <div class="os-mentor-banner" style="margin-bottom: 1rem;">
+          <img class="os-mentor-portrait" src="${mentorImg}" alt="${mentorName}" />
+          <div class="os-mentor-content">
+            <div class="os-mentor-name">${mentorName}</div>
+            <div class="os-mentor-dialogue">${stageDef.description}</div>
+          </div>
+        </div>
+      `;
+
+      let styleHtml = '';
+      if (stageDef.grantsChoice) {
+        styleHtml = `
+          <div class="os-style-picker" style="margin-top: 1rem;">
+            ${STYLES.map(s => `
+              <button type="button" class="os-style-btn${s.id === (progress.templeStyle || 'doric_gold') ? ' is-selected' : ''}" data-temple-style="${s.id}">
+                <div class="os-style-swatch" style="background: ${s.color}"></div>
+                <div>${s.name}</div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      actionHtml = `
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-secondary" data-action="modal-close">Annuleren</button>
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="build-temple-stage" ${canBuild.ok ? '' : 'disabled'}>
+            🏛️ Bouw Stap ${currentStage + 1}! (${stageDef.costStars} ⭐)
+          </button>
+        </div>
+        ${styleHtml}
+      `;
+    } else {
+      mentorHtml = `<p style="text-align: center; font-weight: bold; color: var(--os-gold-dark);">De tempel van Zeus staat klaar in al zijn glorie!</p>`;
+      
+      let selectedStyle = progress.templeStyle || 'doric_gold';
+      actionHtml = `
+        <div class="os-style-picker" style="margin-top: 1rem;">
+          ${STYLES.map(s => `
+            <button type="button" class="os-style-btn${s.id === selectedStyle ? ' is-selected' : ''}" data-temple-style="${s.id}">
+              <div class="os-style-swatch" style="background: ${s.color}"></div>
+              <div>${s.name}</div>
+            </button>
+          `).join('')}
+        </div>
+        <div class="os-modal-actions">
+          <button type="button" class="os-modal-btn os-modal-btn-primary" data-action="modal-close">Sluiten</button>
+        </div>
+      `;
+    }
+
+    modalOverlay.innerHTML = `
+      <div class="os-modal">
+        <h2 class="os-modal-title">🏛️ Tempel Bouwen</h2>
+        <div class="os-modal-body">
+          ${stepsHtml}
+          ${mentorHtml}
+          ${actionHtml}
+        </div>
+      </div>
+    `;
+    modalOverlay.hidden = false;
+
+    // Live preview for style selection
+    modalOverlay.querySelectorAll('[data-temple-style]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        modalOverlay.querySelectorAll('[data-temple-style]').forEach(b => b.classList.remove('is-selected'));
+        btn.classList.add('is-selected');
+        const styleId = btn.getAttribute('data-temple-style');
+        
+        if (currentStage >= 4) {
+          // Apply restyle immediately
+          const res = setTempleStyle(progress, styleId);
+          if (res.ok) {
+            progress = res.progress;
+            saveProgress(progress, localStorage);
+            previewTempleStyle = null;
+            updateResources();
+          }
+        } else {
+          // Just preview
+          previewTempleStyle = styleId;
+        }
+      });
+    });
+
+    // Build button handler
+    const buildBtn = modalOverlay.querySelector('[data-action="build-temple-stage"]');
+    if (buildBtn) {
+      let selectedStyle = progress.templeStyle || 'doric_gold';
+      
+      // Track style selection for next stage
+      modalOverlay.querySelectorAll('[data-temple-style]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedStyle = btn.getAttribute('data-temple-style');
+        });
+      });
+
+      buildBtn.addEventListener('click', () => {
+        const res = buildNextTempleStage(progress, selectedStyle);
+        if (res.ok) {
+          progress = res.progress;
+          saveProgress(progress, localStorage);
+          previewTempleStyle = null;
+          
+          sanctuaryRenderer.triggerRestoreBurst('temple');
+          audio.playTempleBuild(res.stageBuilt);
+          
+          modalOverlay.hidden = true;
+          updateResources();
+        }
+      });
+    }
+  }
+
   // ─── Show Shop Modal ────────────────────────────────────────────────────
   function showShopModal() {
     const dailyAvailable = claimDailyBlessing(progress).ok;
@@ -842,6 +1013,10 @@ export function OlymposScapesUI({ root }) {
         showTasksModal();
         break;
 
+      case 'open-temple':
+        showTempleModal();
+        break;
+
       case 'open-shop':
         showShopModal();
         break;
@@ -856,6 +1031,7 @@ export function OlymposScapesUI({ root }) {
 
       case 'modal-close':
         previewStyle = null;
+        previewTempleStyle = null;
         modalOverlay.hidden = true;
         break;
 
@@ -927,6 +1103,12 @@ export function OlymposScapesUI({ root }) {
 
     const landmark = sanctuaryRenderer.hitTestLandmark(x, y);
     if (!landmark) return;
+
+    if (landmark.id === 'temple') {
+      showTempleModal();
+      return;
+    }
+
     const stage = progress.landmarkStage?.[landmark.id] || 0;
     if (stage >= 2) {
       const currentStyle = progress.landmarkStyles?.[landmark.id] || 'doric_gold';
