@@ -52,6 +52,16 @@ export const GAMES = [
     tags: ["arena", "solo", "tactisch"],
   },
   {
+    id: "olympos-scapes",
+    title: "Olympos Scapes",
+    path: "olympos-scapes/",
+    image: "olympos-scapes/assets/cover.jpg",
+    minPlayers: 1,
+    maxPlayers: 1,
+    blurb: "Los op in Match-3 puzzels met goddelijke power-ups! Herover 20 levels vol mythologische obstakels en herbouw het Griekse heiligdom samen met Daedalus & Athena.",
+    tags: ["puzzel", "match-3", "solo"],
+  },
+  {
     id: "tower-defense",
     title: "D-Tower",
     path: "tower-defense/",
