@@ -1362,30 +1362,161 @@ html.dgame-spectator #btn-rematch {
   display: none !important;
 }
 
-/* —— Shell tabs —— */
-html.has-shell-nav body {
-  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+/* —— Shell menu (hamburger) —— */
+html.has-shell-menu body {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px));
 }
 
-html.has-shell-nav.has-room-strip body {
-  padding-bottom: calc(7.6rem + env(safe-area-inset-bottom, 0px));
+.shell-menu-btn {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  right: 0.75rem;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(36, 43, 61, 0.92);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
+.shell-menu-btn:hover {
+  background: var(--cell-hover);
+  border-color: var(--accent);
+}
+
+.shell-menu-btn svg {
+  display: block;
+}
+
+.shell-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  background: rgba(10, 12, 18, 0.6);
+  backdrop-filter: blur(2px);
+  transition: opacity 0.2s ease;
+}
+
+.shell-backdrop.hidden {
+  display: none !important;
+}
+
+.shell-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1002;
+  width: min(300px, 80vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--line);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.35);
+  transform: translateX(100%);
+  transition: transform 0.25s ease;
+}
+
+.shell-drawer.is-open {
+  transform: translateX(0);
+}
+
+.shell-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.shell-menu-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.5rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.shell-menu-close:hover {
+  color: var(--text);
+  background: var(--cell);
+}
+
+.shell-drawer-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0;
+  overflow-y: auto;
+}
+
+.shell-drawer-nav .shell-tab {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0.65rem 1.25rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.shell-drawer-nav .shell-tab:hover {
+  color: var(--text);
+  background: var(--cell);
+}
+
+.shell-drawer-nav .shell-tab.is-active {
+  color: var(--accent);
+  background: rgba(61, 154, 122, 0.08);
+}
+
+/* —— Room strip (bottom) —— */
 .room-strip {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(3.4rem + env(safe-area-inset-bottom, 0px));
+  bottom: 0;
   z-index: 39;
   display: flex;
   align-items: center;
   gap: 0.4rem;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 0.35rem 0.6rem;
+  padding: 0.35rem 0.6rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
   background: rgba(26, 31, 46, 0.96);
   border-top: 1px solid var(--line);
   transform: translateZ(0);
+}
+
+html.has-room-strip body {
+  padding-bottom: calc(3.4rem + env(safe-area-inset-bottom, 0px));
 }
 
 .room-strip-label {
@@ -1452,45 +1583,7 @@ html.has-shell-nav.has-room-strip body {
   gap: 0.35rem;
 }
 
-.shell-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0;
-  background: rgba(26, 31, 46, 0.96);
-  border-top: 1px solid var(--line);
-  padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
-  transform: translateZ(0);
-}
-
-.shell-tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.35rem 0.2rem;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  text-decoration: none;
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-}
-
-.shell-tab.is-active {
-  color: var(--accent);
-}
-
-.shell-tab:hover {
-  color: var(--text);
-}
+/* Legacy .shell-nav removed — replaced by hamburger drawer */
 
 .pref-hint {
   margin: 0 0 1rem;
@@ -1781,4 +1874,139 @@ html.has-shell-nav.has-room-strip body {
   margin: 0;
   color: var(--danger);
   font-size: 0.9rem;
+}
+
+/* —— Home mode tabs —— */
+.home-mode-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 1.25rem;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.home-mode-tab {
+  flex: 1;
+  min-height: 48px;
+  padding: 0.65rem 1rem;
+  border: none;
+  background: var(--bg-panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.home-mode-tab.is-active {
+  background: var(--accent);
+  color: #0f141f;
+}
+
+.home-mode-tab:hover:not(.is-active) {
+  background: var(--cell-hover);
+  color: var(--text);
+}
+
+/* —— Clickable game cards —— */
+.game-info-card.is-clickable {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-info-card.is-clickable:active {
+  transform: scale(0.98);
+}
+
+/* —— Player picker modal —— */
+.player-picker-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(10, 12, 18, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.player-picker-modal[hidden] {
+  display: none !important;
+}
+
+.player-picker-content {
+  width: min(360px, 90vw);
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  border-radius: 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.player-picker-content h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+  color: var(--text);
+}
+
+.player-picker-content .picker-subtitle {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.player-picker-options {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.player-picker-option {
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--cell);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.player-picker-option:hover {
+  border-color: var(--accent);
+  background: var(--cell-hover);
+}
+
+.player-picker-cancel {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.player-picker-cancel:hover {
+  color: var(--text);
+  border-color: var(--muted);
 }

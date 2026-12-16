@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Me — D-Game</title>
+    <link rel="stylesheet" href="../css/site.css" />
+  </head>
+  <body>
+    <div class="app app-home">
+      <header class="header">
+        <h1 class="brand">Me</h1>
+        <p class="tagline">Jouw profiel op dit apparaat.</p>
+      </header>
+      <main>
+        <section class="panel">
+          <h2>Profiel</h2>
+          <label class="field-label" for="display-name">Weergavenaam</label>
+          <input id="display-name" class="field" type="text" maxlength="20" />
+          <div class="color-row">
+            <span>Pijl</span>
+            <input type="color" id="color-head" value="#cccccc" />
+          </div>
+          <div class="color-row">
+            <span>Lichaam</span>
+            <input type="color" id="color-body" value="#888888" />
+          </div>
+          <div class="color-row">
+            <span>Ogen</span>
+            <input type="color" id="color-legs" value="#444444" />
+          </div>
+          <div class="actions">
+            <button type="button" id="btn-save-profile" class="btn btn-primary">Opslaan</button>
+          </div>
+          <p id="profile-msg" class="hint"></p>
+        </section>
+
+        <section class="panel">
+          <h2>Vrienden</h2>
+          <p class="lede">Beheer lokale contacten voor snijden multiplayer.</p>
+          <div class="actions">
+            <a href="../friends/" class="btn btn-ghost">Open Vrienden</a>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
