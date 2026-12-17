@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "project": "olympos-scapes",
+  "world": {
+    "width": 1344,
+    "height": 756
+  },
+  "backdrop": {
+    "file": "./assets/sanctuary-panorama.jpg",
+    "status": "approved"
+  },
+  "styleBible": {
+    "camera": "Elevated 3/4 isometric bird's-eye view matching sanctuary-panorama.jpg",
+    "lighting": "Warm Mediterranean afternoon sunlight from upper-left",
+    "keyBackground": "#FF00FF"
+  },
+  "slots": [
+    { "id": "harbor_dock", "name": "Havenkade", "region": "harbor", "plotType": "water", "x": 295, "y": 495, "zIndex": 495 },
+    { "id": "cove_west", "name": "Egeïsche Baai", "region": "harbor", "plotType": "water", "x": 145, "y": 575, "zIndex": 575 },
+    { "id": "cove_east", "name": "Ankerplaats", "region": "harbor", "plotType": "water", "x": 312, "y": 622, "zIndex": 622 },
+    { "id": "terrace_west", "name": "Olijfterras", "region": "courtyard", "plotType": "land", "x": 520, "y": 275, "zIndex": 275 },
+    { "id": "plaza_center", "name": "Heilige Voorhof", "region": "courtyard", "plotType": "land", "x": 772, "y": 435, "zIndex": 435 },
+    { "id": "garden_south", "name": "Zuidelijke Tuin", "region": "courtyard", "plotType": "land", "x": 825, "y": 642, "zIndex": 642 },
+    { "id": "cliff_mid", "name": "Klif-Uitzicht", "region": "acropolis", "plotType": "land", "x": 872, "y": 232, "zIndex": 232 },
+    { "id": "acropolis_peak", "name": "Akropolis-Top", "region": "acropolis", "plotType": "land", "x": 1118, "y": 138, "zIndex": 138 },
+    { "id": "acropolis_east", "name": "Zonneplateau", "region": "acropolis", "plotType": "land", "x": 1102, "y": 535, "zIndex": 535 }
+  ],
+  "structures": {
+    "temple": {
+      "renderSize": 175,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-temple.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\parthenon_temple_zeus_iso_1797499695891.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-temple-stage2.png",
+          "dependsOn": "temple.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\parthenon_temple_zeus_iso_1797499695891.jpg",
+          "priority": 2,
+          "promptHint": "Half-built Parthenon columns at uneven drum heights, no roof/pediment, oak scaffolding, timber crane hoisting marble block, exact same 3-step plinth"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-temple-stage1.png",
+          "dependsOn": "temple.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\parthenon_temple_zeus_iso_1797499695891.jpg",
+          "priority": 3,
+          "promptHint": "Only the 3-step Pentelic marble plinth foundation with stacked cut marble blocks and wooden surveyor stakes on exact same footprint"
+        }
+      }
+    },
+    "harbor_pier": {
+      "renderSize": 175,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-lighthouse.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_harbor_pier_pharos_lighthouse_cupola_1797499721539.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-lighthouse-stage2.png",
+          "dependsOn": "harbor_pier.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_harbor_pier_pharos_lighthouse_cupola_1797499721539.jpg",
+          "priority": 2,
+          "promptHint": "Same limestone quay and wooden dock on oak pilings, ground floor of Pharos lighthouse half-built with oak scaffolding and wooden crane, no upper tower/cupola"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-lighthouse-stage1.png",
+          "dependsOn": "harbor_pier.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_harbor_pier_pharos_lighthouse_cupola_1797499721539.jpg",
+          "priority": 3,
+          "promptHint": "Only the coastal cut-limestone breakwater foundation and mooring timber pilings with surveyor stakes, no lighthouse"
+        }
+      }
+    },
+    "fountain": {
+      "renderSize": 155,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-fountain.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\poseidon_fountain_sprite_1797499696201.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-fountain-stage2.png",
+          "dependsOn": "fountain.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\poseidon_fountain_sprite_1797499696201.jpg",
+          "priority": 2,
+          "promptHint": "Same circular stepped marble outer basin dry with no water/trident, half-assembled central carved pedestal with oak A-frame pulley and wooden planks"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-fountain-stage1.png",
+          "dependsOn": "fountain.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\poseidon_fountain_sprite_1797499696201.jpg",
+          "priority": 3,
+          "promptHint": "Only the circular stepped marble foundation ring with carved stones and wooden surveyor stakes"
+        }
+      }
+    },
+    "amphitheater": {
+      "renderSize": 185,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-amphitheater.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_amphitheater_sprite_1797499697917.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-amphitheater-stage2.png",
+          "dependsOn": "amphitheater.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_amphitheater_sprite_1797499697917.jpg",
+          "priority": 2,
+          "promptHint": "Same circular travertine wall and orchestra floor, half-laid seating tiers, half-built skene columns with oak scaffolding and crane, no roof/banners"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-amphitheater-stage1.png",
+          "dependsOn": "amphitheater.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_amphitheater_sprite_1797499697917.jpg",
+          "priority": 3,
+          "promptHint": "Only the circular stone foundation arc and orchestra pavement base with stacked travertine blocks and surveyor stakes"
+        }
+      }
+    },
+    "gate": {
+      "renderSize": 145,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-gate.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\marble_gate_athena_1797499698212.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "approved",
+          "sprite": "./assets/struct-gate-stage2.png",
+          "dependsOn": "gate.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\marble_gate_athena_1797499698212.jpg",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\marble_gate_athena_stage2_construction_1797502902391.jpg",
+          "priority": 2,
+          "promptHint": "Half-built Gate of Athena columns and walls with oak scaffolding and timber crane hoisting Ionic capital"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-gate-stage1.png",
+          "dependsOn": "gate.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\marble_gate_athena_1797499698212.jpg",
+          "priority": 3,
+          "promptHint": "Only the stepped marble gateway threshold and side pedestals with stacked marble drums and surveyor stakes"
+        }
+      }
+    },
+    "olive_grove": {
+      "renderSize": 160,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-olive-grove.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\sacred_olive_grove_demeter_1797499695551.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-olive-grove-stage2.png",
+          "dependsOn": "olive_grove.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\sacred_olive_grove_demeter_1797499695551.jpg",
+          "priority": 2,
+          "promptHint": "Same circular cream-stone terrace with young staked olive saplings, wooden gardener trestles, terracotta planters, and unfinished central pedestal without golden statue"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-olive-grove-stage1.png",
+          "dependsOn": "olive_grove.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\sacred_olive_grove_demeter_1797499695551.jpg",
+          "priority": 3,
+          "promptHint": "Only the circular stone garden terrace paving and low stone rim with planting beds and wooden surveyor stakes"
+        }
+      }
+    },
+    "oracle": {
+      "renderSize": 148,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-oracle.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\delphi_tholos_shrine_sprite_1797499698515.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-oracle-stage2.png",
+          "dependsOn": "oracle.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\delphi_tholos_shrine_sprite_1797499698515.jpg",
+          "priority": 2,
+          "promptHint": "Same circular stepped marble Tholos base and spring opening, half-built ring of Ionic columns with oak scaffolding and wooden crane, no dome roof yet"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-oracle-stage1.png",
+          "dependsOn": "oracle.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\delphi_tholos_shrine_sprite_1797499698515.jpg",
+          "priority": 3,
+          "promptHint": "Only the circular stepped Pentelic marble Tholos foundation ring around the spring pit with surveyor stakes"
+        }
+      }
+    },
+    "fishing_boat": {
+      "renderSize": 135,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-fishing-boat.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_aegean_sailboat_sprite_v2_1797499725252.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-fishing-boat-stage2.png",
+          "dependsOn": "fishing_boat.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_aegean_sailboat_sprite_v2_1797499725252.jpg",
+          "priority": 2,
+          "promptHint": "Same curved oak Greek boat hull painted with blue-cream trim and bare wooden mast, NO sail yet, with carpenter planks, rope coils, and tucked oars"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-fishing-boat-stage1.png",
+          "dependsOn": "fishing_boat.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_aegean_sailboat_sprite_v2_1797499725252.jpg",
+          "priority": 3,
+          "promptHint": "Only the curved wooden oak keel and exposed hull ribs resting on a low timber boat slipway frame"
+        }
+      }
+    },
+    "trireme": {
+      "renderSize": 175,
+      "anchor": [0.5, 0.72],
+      "states": {
+        "stage3": {
+          "status": "approved",
+          "sprite": "./assets/struct-trireme.png",
+          "raw": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_trireme_sprite_1797499697245.jpg",
+          "priority": 1
+        },
+        "stage2": {
+          "status": "pending",
+          "sprite": "./assets/struct-trireme-stage2.png",
+          "dependsOn": "trireme.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_trireme_sprite_1797499697245.jpg",
+          "priority": 2,
+          "promptHint": "Same sleek cedar Trireme galley hull with bronze trident ram, bare central mast and half-mounted oars, NO billowing sail and NO golden shields yet, timber shipyard bracing"
+        },
+        "stage1": {
+          "status": "pending",
+          "sprite": "./assets/struct-trireme-stage1.png",
+          "dependsOn": "trireme.stage3",
+          "reference": "C:\\Users\\ik\\.gemini\\antigravity\\brain\\e17547b7-e2df-448f-b8f0-03bc27487ca6\\greek_trireme_sprite_1797499697245.jpg",
+          "priority": 3,
+          "promptHint": "Only the long cedar Trireme keel spine and exposed wooden hull ribs on a timber shipyard slipway"
+        }
+      }
+    }
+  }
+}
