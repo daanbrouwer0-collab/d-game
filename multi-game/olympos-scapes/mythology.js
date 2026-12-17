@@ -436,17 +436,17 @@ export const SANCTUARY_REGIONS = [
 
 export const SANCTUARY_PLOTS = [
   // Water plots (harbor region)
-  { id: 'harbor_dock', name: 'Havenkade', region: 'harbor', plotType: 'water', x: 295, y: 495 },
-  { id: 'cove_west', name: 'Egeïsche Baai', region: 'harbor', plotType: 'water', x: 145, y: 575 },
-  { id: 'cove_east', name: 'Ankerplaats', region: 'harbor', plotType: 'water', x: 315, y: 622 },
+  { id: 'harbor_dock', name: 'Havenkade', region: 'harbor', plotType: 'water', x: 295, y: 495, zIndex: 495 },
+  { id: 'cove_west', name: 'Egeïsche Baai', region: 'harbor', plotType: 'water', x: 145, y: 575, zIndex: 575 },
+  { id: 'cove_east', name: 'Ankerplaats', region: 'harbor', plotType: 'water', x: 312, y: 622, zIndex: 622 },
   // Land plots (courtyard region)
-  { id: 'terrace_west', name: 'Olijfterras', region: 'courtyard', plotType: 'land', x: 518, y: 285 },
-  { id: 'plaza_center', name: 'Heilige Voorhof', region: 'courtyard', plotType: 'land', x: 772, y: 435 },
-  { id: 'garden_south', name: 'Zuidelijke Tuin', region: 'courtyard', plotType: 'land', x: 785, y: 642 },
+  { id: 'terrace_west', name: 'Olijfterras', region: 'courtyard', plotType: 'land', x: 520, y: 275, zIndex: 275 },
+  { id: 'plaza_center', name: 'Heilige Voorhof', region: 'courtyard', plotType: 'land', x: 772, y: 435, zIndex: 435 },
+  { id: 'garden_south', name: 'Zuidelijke Tuin', region: 'courtyard', plotType: 'land', x: 825, y: 642, zIndex: 642 },
   // Land plots (acropolis region)
-  { id: 'cliff_mid', name: 'Klif-Uitzicht', region: 'acropolis', plotType: 'land', x: 870, y: 242 },
-  { id: 'acropolis_peak', name: 'Akropolis-Top', region: 'acropolis', plotType: 'land', x: 1082, y: 192 },
-  { id: 'acropolis_east', name: 'Zonneplateau', region: 'acropolis', plotType: 'land', x: 1095, y: 545 }
+  { id: 'cliff_mid', name: 'Klif-Uitzicht', region: 'acropolis', plotType: 'land', x: 872, y: 232, zIndex: 232 },
+  { id: 'acropolis_peak', name: 'Akropolis-Top', region: 'acropolis', plotType: 'land', x: 1118, y: 138, zIndex: 138 },
+  { id: 'acropolis_east', name: 'Zonneplateau', region: 'acropolis', plotType: 'land', x: 1102, y: 535, zIndex: 535 }
 ];
 
 export const BUILDABLE_STRUCTURES = [
@@ -459,7 +459,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '⚓',
     description: 'Een drukke Griekse haven met marmeren vuurtoren.',
     sprite: './assets/struct-lighthouse.png',
-    renderSize: 185,
+    renderSize: 175,
+    stageSprites: { stage3: './assets/struct-lighthouse.png' },
     stages: [
       { stage: 1, title: 'Stenen Golfbreker', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Houten Havensteiger', costStars: 1, rewardCoins: 55, grantsChoice: false },
@@ -474,7 +475,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '⛵',
     description: 'Een klassieke Griekse vissersboot met gestreept zeil.',
     sprite: './assets/struct-fishing-boat.png',
-    renderSize: 140,
+    renderSize: 135,
+    stageSprites: { stage3: './assets/struct-fishing-boat.png' },
     stages: [
       { stage: 1, title: 'Houten Kiel op Hellinkje', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Beschilderde Romp & Riemen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -489,7 +491,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '🛶',
     description: 'Majestueuze Griekse trireem met bronsram en riemen.',
     sprite: './assets/struct-trireme.png',
-    renderSize: 185,
+    renderSize: 175,
+    stageSprites: { stage3: './assets/struct-trireme.png' },
     stages: [
       { stage: 1, title: 'Scheepswerf & Cederkiel', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Bronzen Ram & Riemen', costStars: 1, rewardCoins: 60, grantsChoice: false },
@@ -505,7 +508,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '🏛️',
     description: 'De verheven tempel op de bergtop, het pronkstuk van Olympos.',
     sprite: './assets/struct-temple.png',
-    renderSize: 185,
+    renderSize: 175,
+    stageSprites: { stage3: './assets/struct-temple.png' },
     stages: [
       { stage: 1, title: 'Marmeren Fundering & Trappen', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Dorische Zuilengalerij', costStars: 1, rewardCoins: 60, grantsChoice: false },
@@ -520,7 +524,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '⛲',
     description: 'Een bron die zoet water schonk aan pelgrims.',
     sprite: './assets/struct-fountain.png',
-    renderSize: 165,
+    renderSize: 155,
+    stageSprites: { stage3: './assets/struct-fountain.png' },
     stages: [
       { stage: 1, title: 'Marmeren Bassin-Fundering', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Beeldhouwwerk & Bogen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -536,6 +541,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'Het amfitheater waar tragedies en hymnen galmen.',
     sprite: './assets/struct-amphitheater.png',
     renderSize: 185,
+    stageSprites: { stage3: './assets/struct-amphitheater.png' },
     stages: [
       { stage: 1, title: 'Stenen Fundament-Boog', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Marmeren Zittrappen', costStars: 1, rewardCoins: 60, grantsChoice: false },
@@ -550,7 +556,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '⛩️',
     description: 'De oude poort van het heiligdom.',
     sprite: './assets/struct-gate.png',
-    renderSize: 165,
+    renderSize: 145,
+    stageSprites: { stage2: './assets/struct-gate-stage2.png', stage3: './assets/struct-gate.png' },
     stages: [
       { stage: 1, title: 'Poort-Fundering & Plint', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Marmeren Poortzuilen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -565,7 +572,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '🌿',
     description: 'De heilige olijfgaard, kroon op de helling.',
     sprite: './assets/struct-olive-grove.png',
-    renderSize: 165,
+    renderSize: 160,
+    stageSprites: { stage3: './assets/struct-olive-grove.png' },
     stages: [
       { stage: 1, title: 'Aangelegde Marmerpaden', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Jonge Olijfbomen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -580,7 +588,8 @@ export const BUILDABLE_STRUCTURES = [
     icon: '🔮',
     description: 'De dampende orakelbron waar de Pythia wordsprekend advies schonk.',
     sprite: './assets/struct-oracle.png',
-    renderSize: 165,
+    renderSize: 148,
+    stageSprites: { stage3: './assets/struct-oracle.png' },
     stages: [
       { stage: 1, title: 'Heilige Bron-Fundering', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Ronde Zuilenkring', costStars: 1, rewardCoins: 60, grantsChoice: false },

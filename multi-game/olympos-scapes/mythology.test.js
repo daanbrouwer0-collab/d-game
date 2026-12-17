@@ -543,3 +543,67 @@ test('getStructure returns correct structure or undefined', () => {
   assert.equal(getStructure('harbor_pier').plotType, 'water');
   assert.equal(getStructure('fake'), undefined);
 });
+
+// ---------- Z-INDEX & STAGE SPRITES (v6 spec) ----------
+
+test('every plot has numeric zIndex', () => {
+  for (const plot of SANCTUARY_PLOTS) {
+    assert.equal(typeof plot.zIndex, 'number', `plot ${plot.id} missing numeric zIndex`);
+    assert.ok(plot.zIndex >= 0, `plot ${plot.id} zIndex must be >= 0`);
+  }
+});
+
+test('every structure has stageSprites with stage3 entry', () => {
+  for (const struct of BUILDABLE_STRUCTURES) {
+    assert.equal(typeof struct.stageSprites, 'object', `structure ${struct.id} missing stageSprites`);
+    assert.ok(struct.stageSprites !== null, `structure ${struct.id} stageSprites is null`);
+    assert.equal(typeof struct.stageSprites.stage3, 'string', `structure ${struct.id} missing stageSprites.stage3`);
+    assert.ok(struct.stageSprites.stage3.length > 0, `structure ${struct.id} stageSprites.stage3 is empty`);
+    assert.match(struct.stageSprites.stage3, /^\.\/assets\//, `structure ${struct.id} stageSprites.stage3 path invalid`);
+  }
+});
+
+test('gate structure has stageSprites.stage2 pointing to struct-gate-stage2.png', () => {
+  const gate = BUILDABLE_STRUCTURES.find(s => s.id === 'gate');
+  assert.ok(gate, 'gate structure not found');
+  assert.equal(typeof gate.stageSprites, 'object', 'gate missing stageSprites');
+  assert.equal(gate.stageSprites.stage2, './assets/struct-gate-stage2.png', 'gate.stageSprites.stage2 path mismatch');
+});
+
+test('renderSize values match spec (temple:175, harbor_pier:175, fountain:155, amphitheater:185, gate:145, olive_grove:160, oracle:148, fishing_boat:135, trireme:175)', () => {
+  const expected = {
+    temple: 175,
+    harbor_pier: 175,
+    fountain: 155,
+    amphitheater: 185,
+    gate: 145,
+    olive_grove: 160,
+    oracle: 148,
+    fishing_boat: 135,
+    trireme: 175
+  };
+  for (const struct of BUILDABLE_STRUCTURES) {
+    assert.equal(struct.renderSize, expected[struct.id], `structure ${struct.id} renderSize mismatch`);
+  }
+});
+
+test('plot coordinates match spec exactly', () => {
+  const expected = {
+    harbor_dock: { x: 295, y: 495, zIndex: 495 },
+    cove_west: { x: 145, y: 575, zIndex: 575 },
+    cove_east: { x: 312, y: 622, zIndex: 622 },
+    terrace_west: { x: 520, y: 275, zIndex: 275 },
+    plaza_center: { x: 772, y: 435, zIndex: 435 },
+    garden_south: { x: 825, y: 642, zIndex: 642 },
+    cliff_mid: { x: 872, y: 232, zIndex: 232 },
+    acropolis_peak: { x: 1118, y: 138, zIndex: 138 },
+    acropolis_east: { x: 1102, y: 535, zIndex: 535 }
+  };
+  for (const plot of SANCTUARY_PLOTS) {
+    const exp = expected[plot.id];
+    assert.ok(exp, `unexpected plot id: ${plot.id}`);
+    assert.equal(plot.x, exp.x, `plot ${plot.id} x mismatch`);
+    assert.equal(plot.y, exp.y, `plot ${plot.id} y mismatch`);
+    assert.equal(plot.zIndex, exp.zIndex, `plot ${plot.id} zIndex mismatch`);
+  }
+});

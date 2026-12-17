@@ -25,8 +25,10 @@ export function createSanctuaryRenderer(canvas) {
   let restoredLoaded = false;
   let panoramaLoaded = false;
 
-  // Structure sprites map
+  // Structure sprites map (stage3 / main sprite)
   const structureSprites = new Map();
+  // Per-stage sprite map keyed by "${structId}:stage${N}"
+  const stageSprites = new Map();
 
   // Restore burst animation state
   let bursts = [];
@@ -60,7 +62,7 @@ export function createSanctuaryRenderer(canvas) {
     panoramaImage.onerror = () => { panoramaLoaded = false; };
     panoramaImage.src = './assets/sanctuary-panorama.jpg';
 
-    // Preload all 9 structure sprites
+    // Preload all 9 structure sprites (stage3 / main)
     for (const struct of BUILDABLE_STRUCTURES) {
       if (struct.sprite) {
         const img = new Image();
@@ -69,6 +71,21 @@ export function createSanctuaryRenderer(canvas) {
         img.onerror = () => { entry.loaded = false; };
         img.src = struct.sprite;
         structureSprites.set(struct.id, entry);
+      }
+    }
+
+    // Preload per-stage sprites (stage1, stage2, etc.) from stageSprites map
+    for (const struct of BUILDABLE_STRUCTURES) {
+      if (struct.stageSprites) {
+        for (const [stageKey, spritePath] of Object.entries(struct.stageSprites)) {
+          const key = `${struct.id}:${stageKey}`;
+          const img = new Image();
+          const entry = { img, loaded: false };
+          img.onload = () => { entry.loaded = true; };
+          img.onerror = () => { entry.loaded = false; };
+          img.src = spritePath;
+          stageSprites.set(key, entry);
+        }
       }
     }
   }
@@ -907,7 +924,10 @@ export function createSanctuaryRenderer(canvas) {
   function drawAllPlots(progress) {
     if (!ctx || !progress) return;
 
-    for (const plot of SANCTUARY_PLOTS) {
+    // Sort plots by zIndex ascending (back-to-front painter's algorithm)
+    const sorted = [...SANCTUARY_PLOTS].sort((a, b) => (a.zIndex ?? a.y) - (b.zIndex ?? b.y));
+
+    for (const plot of sorted) {
       const placement = progress.placements?.[plot.id];
 
       if (!placement) {
@@ -1029,6 +1049,32 @@ export function createSanctuaryRenderer(canvas) {
   function drawStage1Foundation(plot, structureId) {
     if (!ctx) return;
 
+    // Check for dedicated stage1 sprite first
+    const dedicatedS1 = stageSprites.get(`${structureId}:stage1`);
+    if (dedicatedS1 && dedicatedS1.loaded) {
+      ctx.save();
+      ctx.translate(plot.x, plot.y);
+
+      // Soft ambient contact shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 32, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const img = dedicatedS1.img;
+      const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
+      const aspect = img.width / img.height;
+      let dw, dh;
+      if (aspect > 1) { dw = renderSize; dh = renderSize / aspect; }
+      else { dh = renderSize; dw = renderSize * aspect; }
+
+      const dx = -dw / 2;
+      const dy = -dh * 0.72;
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+      return;
+    }
+
     ctx.save();
     ctx.translate(plot.x, plot.y);
 
@@ -1148,6 +1194,32 @@ export function createSanctuaryRenderer(canvas) {
   function drawStage2Structure(plot, structureId) {
     if (!ctx) return;
 
+    // Check for dedicated stage2 sprite first (e.g. gate with struct-gate-stage2.png)
+    const dedicatedS2 = stageSprites.get(`${structureId}:stage2`);
+    if (dedicatedS2 && dedicatedS2.loaded) {
+      ctx.save();
+      ctx.translate(plot.x, plot.y);
+
+      // Soft grounded elliptical contact shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 32, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const img = dedicatedS2.img;
+      const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
+      const aspect = img.width / img.height;
+      let dw, dh;
+      if (aspect > 1) { dw = renderSize; dh = renderSize / aspect; }
+      else { dh = renderSize; dw = renderSize * aspect; }
+
+      const dx = -dw / 2;
+      const dy = -dh * 0.72;
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+      return; // No stick scaffolding on top of dedicated sprite!
+    }
+
     // Draw solid base foundation first (without surveyor stakes for ships)
     if (structureId !== 'fishing_boat' && structureId !== 'trireme') {
       drawStage1Foundation(plot, structureId);
@@ -1156,7 +1228,7 @@ export function createSanctuaryRenderer(canvas) {
     ctx.save();
     ctx.translate(plot.x, plot.y);
 
-    // NEW: Draw lower 58% of sprite clipped + scaffolding overlay if loaded
+    // Fallback: Draw lower 58% of sprite clipped + scaffolding overlay if loaded
     const spriteEntry = structureSprites.get(structureId);
     let drewSprite = false;
     
