@@ -496,11 +496,14 @@ export function OlymposScapesUI({ root }) {
     updateMovesBadge();
     audio.playSwap();
     
-    // Animate all steps with per-step sounds and goal updates
+    // Animate all steps with goal updates (no falling/cascade sound spam)
     boardRenderer.playSteps(result.steps, {
       onStepStart: (step) => {
+        if (step.phase === 'fall') return;
         if (step.phase === 'pop') {
-          audio.playMatch(step.combo || 1);
+          if ((step.combo || 1) === 1) {
+            audio.playMatch(1);
+          }
           updateGoalsBar();
         } else if (step.events) {
           playEventSounds(step.events);
@@ -552,11 +555,14 @@ export function OlymposScapesUI({ root }) {
     
     updateMovesBadge();
     
-    // Animate powerup activation steps
+    // Animate powerup activation steps (no falling/cascade sound spam)
     boardRenderer.playSteps(result.steps, {
       onStepStart: (step) => {
+        if (step.phase === 'fall') return;
         if (step.phase === 'pop') {
-          audio.playMatch(step.combo || 1);
+          if ((step.combo || 1) === 1) {
+            audio.playMatch(1);
+          }
           updateGoalsBar();
         } else if (step.events) {
           playEventSounds(step.events);
@@ -575,8 +581,7 @@ export function OlymposScapesUI({ root }) {
   // ─── Play Event Sounds ──────────────────────────────────────────────────
   function playEventSounds(events) {
     for (const ev of events) {
-      if (ev.type === 'match') audio.playMatch(ev.combo || 1);
-      else if (ev.type === 'spawn_powerup') audio.playPowerup(ev.powerup);
+      if (ev.type === 'spawn_powerup') audio.playPowerup(ev.powerup);
       else if (ev.type === 'obstacle_hit') audio.playObstacleBreak();
     }
   }
@@ -599,11 +604,14 @@ export function OlymposScapesUI({ root }) {
     updateGoalsBar();
     updateBoosterCounts();
 
-    // Animate hammer steps with per-step sounds
+    // Animate hammer steps (no falling/cascade sound spam)
     boardRenderer.playSteps(result.steps, {
       onStepStart: (step) => {
+        if (step.phase === 'fall') return;
         if (step.phase === 'pop') {
-          audio.playMatch(step.combo || 1);
+          if ((step.combo || 1) === 1) {
+            audio.playMatch(1);
+          }
           updateGoalsBar();
         } else if (step.events) {
           playEventSounds(step.events);
@@ -1445,11 +1453,14 @@ export function OlymposScapesUI({ root }) {
           updateGoalsBar();
           updateBoosterCounts();
 
-          // Animate booster steps with per-step sounds
+          // Animate booster steps (no falling/cascade sound spam)
           boardRenderer.playSteps(result.steps, {
             onStepStart: (step) => {
+              if (step.phase === 'fall') return;
               if (step.phase === 'pop') {
-                audio.playMatch(step.combo || 1);
+                if ((step.combo || 1) === 1) {
+                  audio.playMatch(1);
+                }
                 updateGoalsBar();
               } else if (step.events) {
                 playEventSounds(step.events);

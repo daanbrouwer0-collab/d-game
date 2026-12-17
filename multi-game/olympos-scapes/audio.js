@@ -100,30 +100,25 @@ export function createAudio() {
   }
 
   return {
-    // Gentle wooden marimba knock for tile swaps.
+    // Soft muted wooden tap for tile swaps.
     playSwap() {
       resumeCtx();
-      playVoice({ freq: 784, type: 'sine', duration: 0.12, volume: 0.06 });
-      playVoice({ freq: 1175, type: 'triangle', duration: 0.09, volume: 0.03, when: 0.02 });
+      playVoice({ freq: 330, type: 'sine', duration: 0.06, volume: 0.04 });
     },
 
     // Soft low dual-tone wobble for invalid swap bounce-back.
     playInvalidSwap() {
       resumeCtx();
-      playVoice({ freq: 220, type: 'sine', duration: 0.16, volume: 0.08 });
-      playVoice({ freq: 174.61, type: 'triangle', duration: 0.14, volume: 0.05, when: 0.07 });
+      playVoice({ freq: 220, type: 'sine', duration: 0.14, volume: 0.06 });
+      playVoice({ freq: 174.61, type: 'triangle', duration: 0.12, volume: 0.04, when: 0.06 });
     },
 
-    // Climbing cheerful C-major pentatonic Greek lyre with soft harmonic shimmer.
+    // Short, warm, gentle lyre pluck for the player's match (finishes cleanly before tiles fall, zero piercing high chimes).
     playMatch(combo = 1) {
       resumeCtx();
-      const idx = Math.min(Math.max(0, combo - 1), PENTATONIC.length - 1);
-      const freq = PENTATONIC[idx];
-      playVoice({ freq, type: 'triangle', duration: 0.35, volume: 0.11, shimmer: true });
-      // Sparkling top-octave overtone for cascades beyond the first combo step.
-      if (combo > 1) {
-        playVoice({ freq: freq * 1.5, type: 'sine', duration: 0.28, volume: 0.04, when: 0.06 });
-      }
+      if (combo > 1) return; // Keep falling cascades silent and calm
+      const freq = 440;
+      playVoice({ freq, type: 'triangle', duration: 0.15, volume: 0.055, shimmer: false });
     },
 
     // Warm resonant textures per powerup kind.
