@@ -135,6 +135,10 @@ export function OlymposScapesUI({ root }) {
             <div class="os-hud-text">${getMentorDialogue(progress)}</div>
             <div class="os-hud-progress">${getSanctuaryWorldProgress(progress).pct}%</div>
           </div>
+
+          <!-- Pan Edge Chevrons -->
+          <button type="button" class="os-pan-arrow is-hidden" data-pan-dir="left" aria-label="Naar links">‹</button>
+          <button type="button" class="os-pan-arrow" data-pan-dir="right" aria-label="Naar rechts">›</button>
           
           <!-- Region Quick-Jump Pills overlay at bottom -->
           <div class="os-region-pills">
@@ -213,12 +217,20 @@ export function OlymposScapesUI({ root }) {
     const cam = sanctuaryRenderer.getCamera();
     if (!cam.worldScale || !cam.width) return;
     const centerWorldX = (cam.scrollX + cam.width * 0.5) / cam.worldScale;
+    
+    // Update Pan Arrows visibility based on scroll edges
+    const leftArrow = root.querySelector('.os-pan-arrow[data-pan-dir="left"]');
+    const rightArrow = root.querySelector('.os-pan-arrow[data-pan-dir="right"]');
+    if (leftArrow) leftArrow.classList.toggle('is-hidden', cam.scrollX <= 6);
+    if (rightArrow) rightArrow.classList.toggle('is-hidden', cam.scrollX >= cam.maxScrollX - 6);
+
     let activeRegion = 'courtyard';
-    if (centerWorldX < 430) {
+    if (centerWorldX < 460) {
       activeRegion = 'harbor';
-    } else if (centerWorldX >= 840) {
+    } else if (centerWorldX >= 860) {
       activeRegion = 'acropolis';
     }
+    
     if (activeRegion === lastActiveRegion) return;
     lastActiveRegion = activeRegion;
     root.querySelectorAll('.os-region-pill').forEach(p => {
@@ -1093,6 +1105,7 @@ export function OlymposScapesUI({ root }) {
           
           return `
             <div class="os-task-card">
+              <img class="os-struct-thumb" src="${structure.sprite}" alt="${structure.name}" />
               <div class="os-task-title">${structure.icon} ${structure.name}</div>
               <div class="os-task-meta">
                 <span>Stap 1: ${stage1.title}</span>
@@ -1162,6 +1175,7 @@ export function OlymposScapesUI({ root }) {
         <div class="os-modal">
           <h2 class="os-modal-title">${structure.icon} ${structure.name}</h2>
           <div class="os-modal-body">
+            <img class="os-struct-thumb" src="${structure.sprite}" alt="${structure.name}" />
             <div class="os-temple-steps">
               ${[1, 2, 3].map(s => {
                 const isDone = placement.stage >= s;
@@ -1236,6 +1250,7 @@ export function OlymposScapesUI({ root }) {
         <div class="os-modal">
           <h2 class="os-modal-title">${structure.icon} ${structure.name}</h2>
           <div class="os-modal-body">
+            <img class="os-struct-thumb" src="${structure.sprite}" alt="${structure.name}" />
             <p>Deze structuur is volledig voltooid! Kies een bouwstijl of verplaats hem naar een andere plek:</p>
             <div class="os-style-picker">
               ${STYLES.map(s => `
@@ -1302,6 +1317,7 @@ export function OlymposScapesUI({ root }) {
       
       return `
         <div class="os-task-card">
+          <img class="os-struct-thumb" src="${structure.sprite}" alt="${structure.name}" />
           <div class="os-task-title">${structure.icon} ${structure.name}</div>
           <div class="os-task-meta">
             <span>${structure.god}</span>
@@ -1551,6 +1567,14 @@ export function OlymposScapesUI({ root }) {
       // Update active state
       root.querySelectorAll('.os-region-pill').forEach(p => p.classList.remove('is-active'));
       pill.classList.add('is-active');
+    });
+  });
+
+  // ─── Pan Arrow Handlers ──────────────────────────────────────────────────
+  root.querySelectorAll('.os-pan-arrow').forEach(arrow => {
+    arrow.addEventListener('click', () => {
+      const dir = arrow.getAttribute('data-pan-dir');
+      sanctuaryRenderer.panBy(dir === 'left' ? -260 : 260);
     });
   });
 
