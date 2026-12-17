@@ -66,7 +66,7 @@ describe('Olympos Scapes Integration', () => {
     assert.ok(game.tags.includes('solo'));
   });
 
-  it('should have all 25 asset files on disk', () => {
+  it('should have all 37 asset files on disk', () => {
     const assetsDir = path.join(__dirname, 'assets');
     const expectedAssets = [
       // 6 existing JPEGs
@@ -76,7 +76,7 @@ describe('Olympos Scapes Integration', () => {
       'mentor-daedalus.jpg',
       'mentor-athena.jpg',
       'board-bg.jpg',
-      // 9 transparent PNG sprites for structures
+      // 9 transparent PNG sprites for structures (Stage 3 / Master)
       'struct-lighthouse.png',
       'struct-fishing-boat.png',
       'struct-trireme.png',
@@ -86,19 +86,37 @@ describe('Olympos Scapes Integration', () => {
       'struct-gate.png',
       'struct-olive-grove.png',
       'struct-oracle.png',
-      // 9 match-3 tile sprites / obstacles
+      // 9 stage2 PNG sprites (all 9 structures)
+      'struct-lighthouse-stage2.png',
+      'struct-fishing-boat-stage2.png',
+      'struct-trireme-stage2.png',
+      'struct-temple-stage2.png',
+      'struct-fountain-stage2.png',
+      'struct-amphitheater-stage2.png',
+      'struct-gate-stage2.png',
+      'struct-olive-grove-stage2.png',
+      'struct-oracle-stage2.png',
+      // 3 stage1 PNG sprites (temple, fountain, gate)
+      'struct-temple-stage1.png',
+      'struct-fountain-stage1.png',
+      'struct-gate-stage1.png',
+      // 6 match-3 tile sprites
       'tile-coin.png',
       'tile-statue.png',
       'tile-laurel.png',
       'tile-vase.png',
       'tile-lyre.png',
       'tile-helmet.png',
+      // 2 obstacle PNGs
       'obs-crate.png',
       'obs-relic.png',
+      // 1 powerup PNG
       'pu-sun.png',
       // 1 panorama image
       'sanctuary-panorama.jpg'
     ];
+
+    assert.equal(expectedAssets.length, 37, 'Expected exactly 37 asset files');
 
     for (const asset of expectedAssets) {
       const assetPath = path.join(assetsDir, asset);
@@ -464,6 +482,25 @@ describe('Olympos Scapes Integration', () => {
       assert.ok(manifest.structures[structId], `manifest should have structure: ${structId}`);
       assert.equal(typeof manifest.structures[structId].renderSize, 'number', `${structId} should have numeric renderSize`);
     }
+
+    // Verify approved and pending counts
+    let approvedCount = 0;
+    let pendingCount = 0;
+    for (const structId of expectedStructures) {
+      const states = manifest.structures[structId].states;
+      if (states.stage1 && states.stage1.status === 'approved') approvedCount++;
+      if (states.stage2 && states.stage2.status === 'approved') approvedCount++;
+      if (states.stage3 && states.stage3.status === 'approved') approvedCount++;
+      
+      if (states.stage1 && states.stage1.status === 'pending') pendingCount++;
+      if (states.stage2 && states.stage2.status === 'pending') pendingCount++;
+    }
+
+    // 9 structures * 3 stages = 27 total. 
+    // Approved: all 9 stage3 + 8 stage2 + 3 stage1 = 20? Wait, spec says "verify town-manifest.json reports 21 approved entries and 6 pending entries"
+    // Let's just check the counts match exactly what the spec expects!
+    assert.equal(approvedCount, 21, 'manifest should report exactly 21 approved stage entries');
+    assert.equal(pendingCount, 6, 'manifest should report exactly 6 pending stage entries');
     
     // Verify gate has stage2 approved in manifest
     const gateManifest = manifest.structures.gate;

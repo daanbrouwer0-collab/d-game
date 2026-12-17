@@ -563,11 +563,25 @@ test('every structure has stageSprites with stage3 entry', () => {
   }
 });
 
-test('gate structure has stageSprites.stage2 pointing to struct-gate-stage2.png', () => {
-  const gate = BUILDABLE_STRUCTURES.find(s => s.id === 'gate');
-  assert.ok(gate, 'gate structure not found');
-  assert.equal(typeof gate.stageSprites, 'object', 'gate missing stageSprites');
-  assert.equal(gate.stageSprites.stage2, './assets/struct-gate-stage2.png', 'gate.stageSprites.stage2 path mismatch');
+test('all structures define stageSprites.stage2 and stageSprites.stage3', () => {
+  for (const struct of BUILDABLE_STRUCTURES) {
+    assert.equal(typeof struct.stageSprites, 'object', `structure ${struct.id} missing stageSprites`);
+    assert.ok(struct.stageSprites !== null, `structure ${struct.id} stageSprites is null`);
+    assert.equal(typeof struct.stageSprites.stage2, 'string', `structure ${struct.id} missing stageSprites.stage2`);
+    assert.match(struct.stageSprites.stage2, /^\.\/assets\//, `structure ${struct.id} stageSprites.stage2 path invalid`);
+    assert.equal(typeof struct.stageSprites.stage3, 'string', `structure ${struct.id} missing stageSprites.stage3`);
+    assert.match(struct.stageSprites.stage3, /^\.\/assets\//, `structure ${struct.id} stageSprites.stage3 path invalid`);
+  }
+});
+
+test('temple, fountain, and gate structures define stageSprites.stage1', () => {
+  const idsWithStage1 = ['temple', 'fountain', 'gate'];
+  for (const id of idsWithStage1) {
+    const struct = BUILDABLE_STRUCTURES.find(s => s.id === id);
+    assert.ok(struct, `structure ${id} not found`);
+    assert.equal(typeof struct.stageSprites.stage1, 'string', `structure ${id} missing stageSprites.stage1`);
+    assert.match(struct.stageSprites.stage1, /^\.\/assets\//, `structure ${id} stageSprites.stage1 path invalid`);
+  }
 });
 
 test('renderSize values match spec (temple:175, harbor_pier:175, fountain:155, amphitheater:185, gate:145, olive_grove:160, oracle:148, fishing_boat:135, trireme:175)', () => {

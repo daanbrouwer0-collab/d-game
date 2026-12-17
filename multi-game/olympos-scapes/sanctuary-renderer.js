@@ -90,6 +90,61 @@ export function createSanctuaryRenderer(canvas) {
     }
   }
 
+  /**
+   * Compute the pixel-locked draw box for a stage sprite so that Stage 1 -> Stage 2 -> Stage 3
+   * stay perfectly aligned on the exact same width & bottom baseline (zero vertical jumping).
+   * @param {string} structureId The structure ID.
+   * @param {HTMLImageElement} stageImg The image element for the stage sprite.
+   * @returns {{ dw: number, dh: number, dx: number, dy: number }}
+   */
+  function computeStageDrawBox(structureId, stageImg) {
+    const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
+    const s3Entry = structureSprites.get(structureId);
+
+    let baseW = renderSize;
+    let baseBottomY = 0;
+
+    if (s3Entry && s3Entry.loaded) {
+      const s3 = s3Entry.img;
+      const s3Aspect = s3.width / s3.height;
+      if (s3Aspect > 1) {
+        baseW = renderSize;
+      } else {
+        baseW = renderSize * s3Aspect;
+      }
+      // Stage 3 is anchored at dy = -dh * 0.72, so the bottom baseline relative to plot.y is:
+      // baseBottomY = dh - (dh * 0.72) = dh * 0.28
+      const s3Dh = s3Aspect > 1 ? renderSize / s3Aspect : renderSize;
+      baseBottomY = s3Dh * 0.28;
+    } else {
+      // Headless fallback: compute directly from stageImg and renderSize
+      const aspect = stageImg.width / stageImg.height;
+      if (aspect > 1) {
+        baseW = renderSize;
+      } else {
+        baseW = renderSize * aspect;
+      }
+      const dh = aspect > 1 ? renderSize / aspect : renderSize;
+      baseBottomY = dh * 0.28; // Fallback: dy = baseBottomY - dh = -dh * 0.72 (matches old formula)
+    }
+
+    // Lock footprint width to baseW for ALL stages (stage1, stage2, stage3)
+    const dw = baseW;
+    const sImgAspect = stageImg.width / stageImg.height;
+    let dh = dw / sImgAspect;
+
+    // Softly cap height so it doesn't exceed renderSize * 1.15
+    if (dh > renderSize * 1.15) {
+      dh = renderSize * 1.15;
+    }
+
+    // Anchor bottom edge to exact baseBottomY: dy = baseBottomY - dh
+    const dx = -dw / 2;
+    const dy = baseBottomY - dh;
+
+    return { dw, dh, dx, dy };
+  }
+
   // ---- Resize ----
   function resize() {
     if (!canvas) return;
@@ -1062,14 +1117,7 @@ export function createSanctuaryRenderer(canvas) {
       ctx.fill();
 
       const img = dedicatedS1.img;
-      const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
-      const aspect = img.width / img.height;
-      let dw, dh;
-      if (aspect > 1) { dw = renderSize; dh = renderSize / aspect; }
-      else { dh = renderSize; dw = renderSize * aspect; }
-
-      const dx = -dw / 2;
-      const dy = -dh * 0.72;
+      const { dw, dh, dx, dy } = computeStageDrawBox(structureId, img);
       ctx.drawImage(img, dx, dy, dw, dh);
       ctx.restore();
       return;
@@ -1198,24 +1246,26 @@ export function createSanctuaryRenderer(canvas) {
     const dedicatedS2 = stageSprites.get(`${structureId}:stage2`);
     if (dedicatedS2 && dedicatedS2.loaded) {
       ctx.save();
+      
+      // Apply gentle wave bobbing ONLY to fishing_boat and trireme for BOTH Stage 2 and Stage 3!
+      let bob = 0;
+      if (structureId === 'fishing_boat' || structureId === 'trireme') {
+        bob = Math.sin(animTime * 0.0026 + plot.x * 0.03) * 3;
+      }
+      
       ctx.translate(plot.x, plot.y);
 
       // Soft grounded elliptical contact shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
       ctx.beginPath();
-      ctx.ellipse(0, 12, 32, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 12 + bob, 32, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
       const img = dedicatedS2.img;
-      const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
-      const aspect = img.width / img.height;
-      let dw, dh;
-      if (aspect > 1) { dw = renderSize; dh = renderSize / aspect; }
-      else { dh = renderSize; dw = renderSize * aspect; }
-
-      const dx = -dw / 2;
-      const dy = -dh * 0.72;
-      ctx.drawImage(img, dx, dy, dw, dh);
+      const { dw, dh, dx, dy } = computeStageDrawBox(structureId, img);
+      
+      // Anchor bottom edge to exact baseBottomY + bob
+      ctx.drawImage(img, dx, dy + bob, dw, dh);
       ctx.restore();
       return; // No stick scaffolding on top of dedicated sprite!
     }
@@ -1481,25 +1531,11 @@ export function createSanctuaryRenderer(canvas) {
     let drawnDh = 165;
     if (spriteEntry && spriteEntry.loaded) {
       const img = spriteEntry.img;
-      const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
-      
-      // Calculate dimensions preserving aspect ratio
-      const aspect = img.width / img.height;
-      let dw, dh;
-      if (aspect > 1) {
-        dw = renderSize;
-        dh = renderSize / aspect;
-      } else {
-        dh = renderSize;
-        dw = renderSize * aspect;
-      }
+      const { dw, dh, dx, dy } = computeStageDrawBox(structureId, img);
       drawnDh = dh;
       
-      // Anchor bottom-center: dx = -dw/2, dy = -dh*0.72 + bob
-      const dx = -dw / 2;
-      const dy = -dh * 0.72 + bob;
-      
-      ctx.drawImage(img, dx, dy, dw, dh);
+      // Anchor bottom-center: dy = baseBottomY - dh + bob
+      ctx.drawImage(img, dx, dy + bob, dw, dh);
     } else {
       // Fallback geometric shapes when sprite not loaded (headless tests)
       if (structureId === 'temple') {

@@ -460,7 +460,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'Een drukke Griekse haven met marmeren vuurtoren.',
     sprite: './assets/struct-lighthouse.png',
     renderSize: 175,
-    stageSprites: { stage3: './assets/struct-lighthouse.png' },
+    stageSprites: { stage2: './assets/struct-lighthouse-stage2.png', stage3: './assets/struct-lighthouse.png' },
     stages: [
       { stage: 1, title: 'Stenen Golfbreker', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Houten Havensteiger', costStars: 1, rewardCoins: 55, grantsChoice: false },
@@ -476,7 +476,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'Een klassieke Griekse vissersboot met gestreept zeil.',
     sprite: './assets/struct-fishing-boat.png',
     renderSize: 135,
-    stageSprites: { stage3: './assets/struct-fishing-boat.png' },
+    stageSprites: { stage2: './assets/struct-fishing-boat-stage2.png', stage3: './assets/struct-fishing-boat.png' },
     stages: [
       { stage: 1, title: 'Houten Kiel op Hellinkje', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Beschilderde Romp & Riemen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -492,7 +492,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'Majestueuze Griekse trireem met bronsram en riemen.',
     sprite: './assets/struct-trireme.png',
     renderSize: 175,
-    stageSprites: { stage3: './assets/struct-trireme.png' },
+    stageSprites: { stage2: './assets/struct-trireme-stage2.png', stage3: './assets/struct-trireme.png' },
     stages: [
       { stage: 1, title: 'Scheepswerf & Cederkiel', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Bronzen Ram & Riemen', costStars: 1, rewardCoins: 60, grantsChoice: false },
@@ -509,7 +509,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'De verheven tempel op de bergtop, het pronkstuk van Olympos.',
     sprite: './assets/struct-temple.png',
     renderSize: 175,
-    stageSprites: { stage3: './assets/struct-temple.png' },
+    stageSprites: { stage1: './assets/struct-temple-stage1.png', stage2: './assets/struct-temple-stage2.png', stage3: './assets/struct-temple.png' },
     stages: [
       { stage: 1, title: 'Marmeren Fundering & Trappen', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Dorische Zuilengalerij', costStars: 1, rewardCoins: 60, grantsChoice: false },
@@ -525,7 +525,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'Een bron die zoet water schonk aan pelgrims.',
     sprite: './assets/struct-fountain.png',
     renderSize: 155,
-    stageSprites: { stage3: './assets/struct-fountain.png' },
+    stageSprites: { stage1: './assets/struct-fountain-stage1.png', stage2: './assets/struct-fountain-stage2.png', stage3: './assets/struct-fountain.png' },
     stages: [
       { stage: 1, title: 'Marmeren Bassin-Fundering', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Beeldhouwwerk & Bogen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -541,7 +541,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'Het amfitheater waar tragedies en hymnen galmen.',
     sprite: './assets/struct-amphitheater.png',
     renderSize: 185,
-    stageSprites: { stage3: './assets/struct-amphitheater.png' },
+    stageSprites: { stage2: './assets/struct-amphitheater-stage2.png', stage3: './assets/struct-amphitheater.png' },
     stages: [
       { stage: 1, title: 'Stenen Fundament-Boog', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Marmeren Zittrappen', costStars: 1, rewardCoins: 60, grantsChoice: false },
@@ -557,7 +557,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'De oude poort van het heiligdom.',
     sprite: './assets/struct-gate.png',
     renderSize: 145,
-    stageSprites: { stage2: './assets/struct-gate-stage2.png', stage3: './assets/struct-gate.png' },
+    stageSprites: { stage1: './assets/struct-gate-stage1.png', stage2: './assets/struct-gate-stage2.png', stage3: './assets/struct-gate.png' },
     stages: [
       { stage: 1, title: 'Poort-Fundering & Plint', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Marmeren Poortzuilen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -573,7 +573,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'De heilige olijfgaard, kroon op de helling.',
     sprite: './assets/struct-olive-grove.png',
     renderSize: 160,
-    stageSprites: { stage3: './assets/struct-olive-grove.png' },
+    stageSprites: { stage2: './assets/struct-olive-grove-stage2.png', stage3: './assets/struct-olive-grove.png' },
     stages: [
       { stage: 1, title: 'Aangelegde Marmerpaden', costStars: 1, rewardCoins: 35, grantsChoice: false },
       { stage: 2, title: 'Jonge Olijfbomen', costStars: 1, rewardCoins: 50, grantsChoice: false },
@@ -589,7 +589,7 @@ export const BUILDABLE_STRUCTURES = [
     description: 'De dampende orakelbron waar de Pythia wordsprekend advies schonk.',
     sprite: './assets/struct-oracle.png',
     renderSize: 148,
-    stageSprites: { stage3: './assets/struct-oracle.png' },
+    stageSprites: { stage2: './assets/struct-oracle-stage2.png', stage3: './assets/struct-oracle.png' },
     stages: [
       { stage: 1, title: 'Heilige Bron-Fundering', costStars: 1, rewardCoins: 40, grantsChoice: false },
       { stage: 2, title: 'Ronde Zuilenkring', costStars: 1, rewardCoins: 60, grantsChoice: false },
