@@ -58,12 +58,12 @@ function getMentorName(progress) {
 function getMentorDialogue(progress) {
   const wp = getSanctuaryWorldProgress(progress);
   if (wp.builtStages === 0) {
-    return 'Sleep langs de kust en tik op een plek om je eerste fundering te bouwen!';
+    return 'Sleep langs de kust & tik om te bouwen!';
   }
   if (wp.pct >= 100) {
-    return 'Het hele eiland en de haven stralen in volle glorie, meesterbouwer!';
+    return 'Je hele eiland en haven stralen!';
   }
-  return `${wp.builtStages}/${wp.totalStages} bouwstappen voltooid — tik op een plek om verder te bouwen!`;
+  return `${wp.builtStages}/${wp.totalStages} stappen — tik op een plek!`;
 }
 
 function getCurrentChapterNum(progress) {
@@ -1561,6 +1561,10 @@ export function OlymposScapesUI({ root }) {
   // ─── Region Quick-Jump Pill Handlers ────────────────────────────────────
   root.querySelectorAll('.os-region-pill').forEach(pill => {
     pill.addEventListener('click', () => {
+      if (inertiaFrame) {
+        cancelAnimationFrame(inertiaFrame);
+        inertiaFrame = null;
+      }
       const regionId = pill.getAttribute('data-region');
       sanctuaryRenderer.scrollToRegion(regionId);
       
@@ -1573,8 +1577,13 @@ export function OlymposScapesUI({ root }) {
   // ─── Pan Arrow Handlers ──────────────────────────────────────────────────
   root.querySelectorAll('.os-pan-arrow').forEach(arrow => {
     arrow.addEventListener('click', () => {
+      if (inertiaFrame) {
+        cancelAnimationFrame(inertiaFrame);
+        inertiaFrame = null;
+      }
       const dir = arrow.getAttribute('data-pan-dir');
       sanctuaryRenderer.panBy(dir === 'left' ? -260 : 260);
+      arrow.blur();
     });
   });
 

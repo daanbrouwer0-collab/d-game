@@ -38,6 +38,9 @@ export function createSanctuaryRenderer(canvas) {
   // Camera/panning state for panoramic world
   let scrollX = 0;
   let targetScrollX = null;
+  let scrollAnimFrom = 0;
+  let scrollAnimStart = 0;
+  const SCROLL_ANIM_MS = 320;
   let panVelocity = 0;
 
   // Attempt to load background images (browser only)
@@ -1382,8 +1385,28 @@ export function createSanctuaryRenderer(canvas) {
       bob = Math.sin(animTime * 0.0026 + plot.x * 0.03) * 3;
     }
 
+    // Subtle style-tinted aura beneath the structure base (never obscures sprite!)
+    if (style) {
+      let glowColor = 'rgba(242, 197, 92, 0.26)';
+      if (style.id === 'aegean_azure') {
+        glowColor = 'rgba(79, 195, 247, 0.28)';
+      } else if (style.id === 'marble_ivory') {
+        glowColor = 'rgba(255, 248, 232, 0.30)';
+      }
+      ctx.save();
+      const glowGrad = ctx.createRadialGradient(0, 10 + bob, 8, 0, 10 + bob, 48);
+      glowGrad.addColorStop(0, glowColor);
+      glowGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 10 + bob, 50, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Draw full transparent PNG sprite scaled cleanly to renderSize
     const spriteEntry = structureSprites.get(structureId);
+    let drawnDh = 165;
     if (spriteEntry && spriteEntry.loaded) {
       const img = spriteEntry.img;
       const renderSize = BUILDABLE_STRUCTURES.find(s => s.id === structureId)?.renderSize || 165;
@@ -1398,6 +1421,7 @@ export function createSanctuaryRenderer(canvas) {
         dh = renderSize;
         dw = renderSize * aspect;
       }
+      drawnDh = dh;
       
       // Anchor bottom-center: dx = -dw/2, dy = -dh*0.72 + bob
       const dx = -dw / 2;
@@ -1628,42 +1652,20 @@ export function createSanctuaryRenderer(canvas) {
       }
     }
 
-    // Layer subtle style-tinted finishing flair (never obscuring the sprite!)
-    if (style) {
-       let glowColor = 'rgba(242, 197, 92, 0.22)'; // doric_gold default
-       if (style.id === 'aegean_azure') {
-         glowColor = 'rgba(79, 195, 247, 0.22)';
-       } else if (style.id === 'marble_ivory') {
-         glowColor = 'rgba(255, 248, 232, 0.22)';
-       }
-       
-       ctx.save();
-       // Draw soft outer glow rim beneath structure base
-       const glowGrad = ctx.createRadialGradient(0, 10 + bob, 10, 0, 10 + bob, 40);
-       glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-       glowGrad.addColorStop(1, glowColor);
-       
-       ctx.fillStyle = glowGrad;
-       ctx.beginPath();
-       ctx.ellipse(0, 10 + bob, 45, 18, 0, 0, Math.PI * 2);
-       ctx.fill();
-       
-       ctx.restore();
-    }
-
-    // Special flair for harbor_pier: sweeping golden lighthouse beam (handled in fallback above, add here if sprite loaded)
+    // Special flair for harbor_pier: sweeping golden lighthouse beam radiating from the lantern cupola
     if (structureId === 'harbor_pier' && spriteEntry && spriteEntry.loaded) {
+       const cupolaY = -drawnDh * 0.58 + bob;
        const sweep = Math.sin(animTime * 0.0018) * 0.55;
-       const beamX = Math.cos(sweep) * 70;
-       const beamY = -67 + bob + Math.sin(sweep) * 20;
-       const beamGrad = ctx.createLinearGradient(0, -67 + bob, beamX, beamY);
-       beamGrad.addColorStop(0, 'rgba(255, 232, 120, 0.55)');
-       beamGrad.addColorStop(1, 'rgba(255, 232, 120, 0)');
+       const beamX = Math.cos(sweep) * 85;
+       const beamY = cupolaY + Math.sin(sweep) * 24;
+       const beamGrad = ctx.createLinearGradient(0, cupolaY, beamX, beamY);
+       beamGrad.addColorStop(0, 'rgba(255, 236, 140, 0.6)');
+       beamGrad.addColorStop(1, 'rgba(255, 236, 140, 0)');
        ctx.fillStyle = beamGrad;
        ctx.beginPath();
-       ctx.moveTo(0, -67 + bob);
-       ctx.lineTo(beamX, beamY - 14);
-       ctx.lineTo(beamX, beamY + 14);
+       ctx.moveTo(0, cupolaY);
+       ctx.lineTo(beamX, beamY - 16);
+       ctx.lineTo(beamX, beamY + 16);
        ctx.closePath();
        ctx.fill();
     }
@@ -1749,6 +1751,8 @@ export function createSanctuaryRenderer(canvas) {
       acropolis: cam.maxScrollX
     };
     const desired = regions[regionId] ?? 0;
+    scrollAnimFrom = scrollX;
+    scrollAnimStart = Date.now();
     targetScrollX = Math.max(0, Math.min(desired, cam.maxScrollX));
   }
 
@@ -1847,14 +1851,18 @@ export function createSanctuaryRenderer(canvas) {
 
     animTime = Date.now();
 
-    // Update smooth scroll animation
+    // Update smooth scroll animation (time-based cubic ease-out so edges always settle cleanly in <=320ms)
     if (targetScrollX !== null) {
-      const diff = targetScrollX - scrollX;
-      if (Math.abs(diff) < 1) {
+      const elapsed = animTime - scrollAnimStart;
+      if (elapsed >= SCROLL_ANIM_MS || Math.abs(targetScrollX - scrollX) < 1) {
         scrollX = targetScrollX;
         targetScrollX = null;
+      } else if (elapsed > 0) {
+        const t = elapsed / SCROLL_ANIM_MS;
+        const ease = 1 - Math.pow(1 - t, 3);
+        scrollX = scrollAnimFrom + (targetScrollX - scrollAnimFrom) * ease;
       } else {
-        scrollX += diff * 0.15;
+        scrollX += (targetScrollX - scrollX) * 0.25;
       }
     }
 
