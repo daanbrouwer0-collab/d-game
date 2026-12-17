@@ -66,7 +66,7 @@ describe('Olympos Scapes Integration', () => {
     assert.ok(game.tags.includes('solo'));
   });
 
-  it('should have all 15 asset files on disk', () => {
+  it('should have all 25 asset files on disk', () => {
     const assetsDir = path.join(__dirname, 'assets');
     const expectedAssets = [
       // 6 existing JPEGs
@@ -76,7 +76,17 @@ describe('Olympos Scapes Integration', () => {
       'mentor-daedalus.jpg',
       'mentor-athena.jpg',
       'board-bg.jpg',
-      // 9 new transparent PNG sprites
+      // 9 transparent PNG sprites for structures
+      'struct-lighthouse.png',
+      'struct-fishing-boat.png',
+      'struct-trireme.png',
+      'struct-temple.png',
+      'struct-fountain.png',
+      'struct-amphitheater.png',
+      'struct-gate.png',
+      'struct-olive-grove.png',
+      'struct-oracle.png',
+      // 9 match-3 tile sprites / obstacles
       'tile-coin.png',
       'tile-statue.png',
       'tile-laurel.png',
@@ -85,7 +95,9 @@ describe('Olympos Scapes Integration', () => {
       'tile-helmet.png',
       'obs-crate.png',
       'obs-relic.png',
-      'pu-sun.png'
+      'pu-sun.png',
+      // 1 panorama image
+      'sanctuary-panorama.jpg'
     ];
 
     for (const asset of expectedAssets) {
