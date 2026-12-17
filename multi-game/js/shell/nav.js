@@ -32,6 +32,18 @@ export function mountShellNav({ active, base = "" }) {
   document.getElementById("shell-nav")?.remove();
   document.documentElement.classList.remove("has-shell-nav");
 
+  // Inside an active game (active === "games" with non-empty base), do NOT mount the
+  // website hamburger menu — keep it exclusively on website shell pages (Home, Rooms, Me, etc.).
+  const isGamePage = active === "games" && base !== "";
+  if (isGamePage) {
+    document.getElementById("shell-menu-btn")?.remove();
+    document.getElementById("shell-drawer")?.remove();
+    document.getElementById("shell-backdrop")?.remove();
+    document.documentElement.classList.remove("has-shell-menu");
+    bindShellClicks(document);
+    return;
+  }
+
   // Mount hamburger button (top-right)
   if (!document.getElementById("shell-menu-btn")) {
     const btn = document.createElement("button");
