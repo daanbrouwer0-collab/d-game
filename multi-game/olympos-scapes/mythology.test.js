@@ -373,8 +373,8 @@ test('getTempleStage returns correct stage or undefined', () => {
 // ---------- WORLD CONSTANTS ----------
 
 test('WORLD_WIDTH and WORLD_HEIGHT are correct', () => {
-  assert.equal(WORLD_WIDTH, 1260);
-  assert.equal(WORLD_HEIGHT, 520);
+  assert.equal(WORLD_WIDTH, 1344);
+  assert.equal(WORLD_HEIGHT, 756);
 });
 
 // ---------- SANCTUARY_REGIONS ----------
@@ -470,6 +470,14 @@ test('each structure has required fields with correct types', () => {
     assert.equal(typeof struct.description, 'string');
     assert.ok(Array.isArray(struct.stages));
     assert.equal(struct.stages.length, 3);
+    
+    // Sprite and renderSize assertions
+    assert.equal(typeof struct.sprite, 'string');
+    assert.ok(struct.sprite.length > 0, `structure ${struct.id} missing sprite`);
+    assert.match(struct.sprite, /^\.\/assets\/struct-[a-z-]+\.png$/, `invalid sprite path for ${struct.id}`);
+    
+    assert.equal(typeof struct.renderSize, 'number');
+    assert.ok(struct.renderSize > 0, `structure ${struct.id} renderSize must be > 0`);
   }
 });
 
