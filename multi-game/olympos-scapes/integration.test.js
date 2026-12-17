@@ -429,6 +429,48 @@ describe('Olympos Scapes Integration', () => {
     assert.equal(loadedProgress.placements[templePlotId].styleId, 'marble_ivory');
     assert.ok(loadedProgress.placements[harborPlotId], 'Harbor should persist');
   });
+
+  it('should have struct-gate-stage2.png asset on disk', () => {
+    const assetsDir = path.join(__dirname, 'assets');
+    const stage2Path = path.join(assetsDir, 'struct-gate-stage2.png');
+    
+    assert.ok(fs.existsSync(stage2Path), 'struct-gate-stage2.png should exist');
+    const stats = fs.statSync(stage2Path);
+    assert.ok(stats.size > 0, 'struct-gate-stage2.png should not be empty');
+  });
+
+  it('should have valid JSON in assets/town-manifest.json', () => {
+    const manifestPath = path.join(__dirname, 'assets', 'town-manifest.json');
+    
+    assert.ok(fs.existsSync(manifestPath), 'town-manifest.json should exist');
+    
+    const content = fs.readFileSync(manifestPath, 'utf-8');
+    let manifest;
+    
+    assert.doesNotThrow(() => {
+      manifest = JSON.parse(content);
+    }, 'town-manifest.json should be valid JSON');
+    
+    assert.equal(typeof manifest, 'object', 'manifest should be an object');
+    assert.equal(manifest.version, 1, 'manifest version should be 1');
+    assert.equal(manifest.project, 'olympos-scapes', 'manifest project should be olympos-scapes');
+    assert.ok(Array.isArray(manifest.slots), 'manifest should have slots array');
+    assert.equal(manifest.slots.length, 9, 'manifest should have exactly 9 slots');
+    assert.equal(typeof manifest.structures, 'object', 'manifest should have structures object');
+    
+    // Verify all 9 structures are present in manifest
+    const expectedStructures = ['temple', 'harbor_pier', 'fountain', 'amphitheater', 'gate', 'olive_grove', 'oracle', 'fishing_boat', 'trireme'];
+    for (const structId of expectedStructures) {
+      assert.ok(manifest.structures[structId], `manifest should have structure: ${structId}`);
+      assert.equal(typeof manifest.structures[structId].renderSize, 'number', `${structId} should have numeric renderSize`);
+    }
+    
+    // Verify gate has stage2 approved in manifest
+    const gateManifest = manifest.structures.gate;
+    assert.ok(gateManifest.states.stage2, 'gate should have stage2 state in manifest');
+    assert.equal(gateManifest.states.stage2.status, 'approved', 'gate stage2 should be approved');
+    assert.equal(gateManifest.states.stage2.sprite, './assets/struct-gate-stage2.png', 'gate stage2 sprite path mismatch');
+  });
 });
 
 /**

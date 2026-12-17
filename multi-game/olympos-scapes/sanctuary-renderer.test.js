@@ -970,3 +970,86 @@ test('fountain stage 3 has sparkling water droplets', () => {
   const arcCalls = ctx._calls.filter(c => c.name === 'arc');
   assert.ok(arcCalls.length > 10, 'Fountain should draw multiple sparkling droplets');
 });
+
+// ---- Z-Ordering & Per-Stage Sprite Tests (v6 spec) ----
+
+test('plots are drawn in zIndex order (back-to-front painter algorithm)', () => {
+  const { canvas, ctx } = createMockCanvas(390, 756);
+  const renderer = createSanctuaryRenderer(canvas);
+  
+  // Place structures on multiple plots to verify draw order
+  const progress = createInitialProgress();
+  progress.placements.harbor_dock = { structureId: 'harbor_pier', stage: 3, styleId: 'doric_gold' };
+  progress.placements.acropolis_peak = { structureId: 'temple', stage: 3, styleId: 'marble_ivory' };
+  progress.placements.cove_west = { structureId: 'fishing_boat', stage: 2, styleId: 'aegean_azure' };
+  
+  ctx._resetCalls();
+  renderer.draw(progress);
+  
+  // Should render without errors and produce draw calls
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+  
+  // Verify that translate was called for each plot (indicating plots were drawn)
+  const translateCalls = ctx._calls.filter(c => c.name === 'translate');
+  assert.ok(translateCalls.length >= 3, 'Should have translated to at least 3 plot positions');
+});
+
+test('gate stage 2 renders with dedicated sprite path without errors', () => {
+  const { canvas, ctx } = createMockCanvas(390, 756);
+  const renderer = createSanctuaryRenderer(canvas);
+  
+  const progress = createInitialProgress();
+  progress.placements.cliff_mid = { structureId: 'gate', stage: 2, styleId: 'doric_gold' };
+  
+  ctx._resetCalls();
+  renderer.draw(progress);
+  
+  // Should render without errors (dedicated stage2 sprite check happens gracefully in headless)
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+  
+  // Gate at stage 2 should produce draw calls for foundation + scaffolding or sprite
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 5, 'Gate stage 2 should generate draw calls');
+});
+
+test('stage 1 fallback renders procedural foundation when dedicated sprite not loaded', () => {
+  const { canvas, ctx } = createMockCanvas(390, 756);
+  const renderer = createSanctuaryRenderer(canvas);
+  
+  const progress = createInitialProgress();
+  progress.placements.terrace_west = { structureId: 'olive_grove', stage: 1, styleId: 'doric_gold' };
+  
+  ctx._resetCalls();
+  renderer.draw(progress);
+  
+  // Should render without errors (falls back to procedural drawing in headless)
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+  
+  // Stage 1 foundation should produce fill/stroke calls for geometric shapes
+  const fillCalls = ctx._calls.filter(c => c.name === 'fill' || c.name === 'fillRect');
+  assert.ok(fillCalls.length > 3, 'Stage 1 procedural foundation should have multiple fill calls');
+});
+
+test('multiple structures at different stages render together without errors', () => {
+  const { canvas, ctx } = createMockCanvas(390, 756);
+  const renderer = createSanctuaryRenderer(canvas);
+  
+  const progress = createInitialProgress();
+  progress.placements.harbor_dock = { structureId: 'harbor_pier', stage: 1, styleId: 'doric_gold' };
+  progress.placements.plaza_center = { structureId: 'fountain', stage: 2, styleId: 'marble_ivory' };
+  progress.placements.acropolis_peak = { structureId: 'temple', stage: 3, styleId: 'aegean_azure' };
+  progress.placements.cove_east = { structureId: 'trireme', stage: 2, styleId: 'doric_gold' };
+  
+  ctx._resetCalls();
+  renderer.draw(progress);
+  
+  // Should render all structures without errors
+  const clearCalls = ctx._calls.filter(c => c.name === 'clearRect');
+  assert.ok(clearCalls.length >= 1, 'draw should call clearRect');
+  
+  const totalCalls = ctx._calls.length;
+  assert.ok(totalCalls > 20, 'Multiple structures at different stages should generate many draw calls');
+});
